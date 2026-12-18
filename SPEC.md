@@ -1,0 +1,270 @@
+# Blink Assist: specification
+
+Status: **draft, waiting for design approval.** No product code gets written until the storyboard and prototype are approved.
+
+Storyboard and clickable prototype: https://claude.ai/artifact/BMxDokn73rV2kvjprT4Pi6 (private to the owner)
+
+---
+
+## 1. Why this exists
+
+The owner's eye prescription keeps rising. They want a small Windows tray app that follows the **20-20-20 rule**: after every 20 minutes of real screen time, a subtle card in the top-right corner asks them to look at something about 20 feet away for 20 seconds and blink slowly. Success means **no eye strain at the end of the day**, from an app that is so light and so quiet that they never think about uninstalling it.
+
+### Goals
+- Remind every 20 minutes of *active* use, based only on keyboard/mouse/pen activity.
+- Stay silent when the user is away, and during fullscreen games, video and presentations.
+- A premium, calm, subtle UI. Nothing cheap-looking, nothing that steals focus.
+- Keep stats and history about breaks taken, snoozed and skipped, plus screen time.
+- Use extremely little CPU, memory and disk, and have a small installer.
+- Install with a proper Windows setup `.exe`. No batch files, scripts or portable folders.
+- Make it secure, private and fully offline.
+
+### Non-goals (for v1)
+- No webcam and no blink detection.
+- No accounts, login, sync or cloud.
+- No macOS or Linux builds. The core is kept portable, but only Windows ships.
+- No auto-updater (it would need network access).
+
+### Anti-goals (fail even if it "works")
+- It steals keyboard focus or interrupts typing.
+- It sends anything off the PC, or records *what* the user types or which apps they use.
+- It noticeably uses memory or CPU while idle, or pops up during a game or presentation.
+- It looks like a generic template.
+
+---
+
+## 2. Behaviour (the rules)
+
+All numbers are defaults the user can change in Settings.
+
+| Rule | Default |
+|---|---|
+| Remind after this much active time | 20 min |
+| Look-away length | 20 s |
+| "Active" means OS input within the last | 60 s |
+| Clock resets after no input for | 5 min |
+| Snooze length | 5 min |
+| Delay after leaving fullscreen before a held reminder shows | 10 s |
+| Card gives up (logged *missed*) if input continues for | 2 min |
+
+### Scheduler state machine (Rust, pure, testable with a fake clock)
+
+```
+          input resumes                     active_secs >= interval
+  Idle  <---------------  Counting  ------------------------------->  (quiet?) --yes--> Held
+   ^   no input >= 5 min    |  ^                                         | no               |
+   |------------------------|  |                                         v                  | quiet ends + 10 s
+                               |                                     Breaking <-------------|
+         Paused(until) <-------+-- tray "Pause ..."                   |   |   |   |
+         Snoozed(until) --------------------------------------------->|   |   |   |
+                               ^  taken (countdown hits 0) -----------+   |   |   |
+                               |  skipped -------------------------------+   |   |
+                               |  missed (2 min of continuous input) --------+   |
+                               +-- snoozed --> Snoozed(until) -------------------+
+```
+
+- **Counting:** checked every 5 s. Adds elapsed time only if the last input was under 60 s ago.
+- **Idle:** reached after 5 min with no input. `active_secs` resets to 0. Lock screen, sleep and a jump in clock time all count as idle.
+- **Held:** the reminder came due while a fullscreen/quiet state was active. It shows 10 s after that state ends.
+- **Breaking:** the card is visible. The countdown ticks every 250 ms. With *pause on input* on (the default), any input in the last second pauses it.
+- Quiet detection uses `SHQueryUserNotificationState`: `QUNS_BUSY` (fullscreen app), `QUNS_RUNNING_D3D_FULL_SCREEN` (exclusive-mode game), `QUNS_PRESENTATION_MODE` and `QUNS_QUIET_TIME` (Do Not Disturb), if those settings are on. It never reads window titles or process names.
+- Activity uses `GetLastInputInfo`. It only gives a timestamp of the last input. No keystrokes or mouse positions are ever read or stored.
+
+---
+
+## 3. Approaches considered
+
+| Approach | Idle memory | Installer | UI quality | Verdict |
+|---|---|---|---|---|
+| **Tauri 2 (Rust core + system WebView2, windows created on demand)** | ~5–15 MB with no window open; WebView2 only loads while a window is visible | ~3–6 MB | Full HTML/CSS, premium look | **Chosen** |
+| Electron | 80–150 MB always (bundled Chromium) | 80+ MB | Same UI quality | Rejected: far too heavy |
+| Native Rust UI (Slint/egui) | ~5 MB | ~3 MB | Possible but much harder to make premium; poor text rendering in egui | Fallback if WebView2 ever proves too heavy |
+| C# / WPF or WinUI 3 | 40–70 MB (.NET runtime) | 2 MB + runtime | Good native look | Rejected: heavier at idle, and WinUI 3 packaging is painful |
+
+**Why Tauri wins:** the part that is always running is a tiny native Rust process (tray icon, scheduler, SQLite). The web UI only exists while a window is on screen: the reminder card for about 20 s every 20 min, or the dashboard when opened. Each window is **destroyed** when it closes, so WebView2 memory is released.
+
+---
+
+## 4. Architecture
+
+```
+┌──────────────────── blink-assist.exe (always running, Rust) ────────────────────┐
+│  scheduler.rs  ← pure state machine, ticked by a single background thread        │
+│  activity.rs   ← Win32: GetLastInputInfo, SHQueryUserNotificationState           │
+│  tray.rs       ← tray icon (pre-rendered ring frames), native context menu        │
+│  store.rs      ← SQLite (rusqlite, bundled), one file in %LOCALAPPDATA%           │
+│  windows.rs    ← creates / destroys the two webview windows on demand             │
+│  commands.rs   ← the only IPC surface (validated, typed)                         │
+└──────────────────────────────────────────────────────────────────────────────────┘
+        │ create on demand, destroy on close                      │
+        ▼                                                         ▼
+  Reminder window (top-right card)                       App window (Today / History / Settings)
+  vanilla TS + CSS, ~6 KB, no framework                  Svelte 5, hand-written CSS, SVG charts
+  never takes focus, always on top                       normal window, closes to tray
+```
+
+### Key implementation decisions
+- **Tray menu is native** (Windows draws it), so having a menu costs nothing. Left-click opens the dashboard. The tooltip shows "Next break in N min".
+- **Tray icon**: 21 pre-rendered ring frames (0–20 min) × light/dark taskbar, plus paused and quiet icons, compiled into the binary. It is only swapped when the minute changes.
+- **Reminder window**: transparent, frameless, `always_on_top`, `skip_taskbar`, `focused(false)`. It is also non-activating (`WS_EX_NOACTIVATE`, set through the `windows` crate if Tauri's focusable flag is not enough), so typing keeps going to the user's app. It appears on the monitor that holds the cursor, inside the work area (above the taskbar), DPI-aware. It is created about 3 s before it's due, while hidden, so it appears instantly.
+- **One background thread** sleeps between ticks (5 s while counting, 250 ms only while a card is visible). No async runtime is needed beyond what Tauri already uses.
+- **Single instance** (`tauri-plugin-single-instance`). **Start with Windows** (`tauri-plugin-autostart`, an HKCU Run key, no admin rights).
+- **Web testing mode**: `npm run dev:web` runs both UIs in a normal browser against a mock backend (`src/lib/api/mock.ts`), with a fake clock to fast-forward. Used for UI work and Playwright tests.
+- **Font**: Geist, subset to Latin, one variable `woff2` file (~30 KB), bundled. No web font requests. Fallback stack: `Segoe UI Variable`, `Segoe UI`, `system-ui`.
+
+---
+
+## 5. Folder structure
+
+```
+Blink-Assist/
+├── SPEC.md
+├── README.md
+├── package.json / package-lock.json
+├── vite.config.ts                  # two entry points: reminder + app
+├── tsconfig.json
+├── src/
+│   ├── windows/
+│   │   ├── reminder/               # vanilla TS, no framework
+│   │   │   ├── index.html
+│   │   │   ├── main.ts
+│   │   │   └── reminder.css
+│   │   └── app/                    # Svelte 5
+│   │       ├── index.html
+│   │       ├── main.ts
+│   │       ├── App.svelte
+│   │       └── pages/ Today.svelte, History.svelte, Settings.svelte
+│   ├── lib/
+│   │   ├── api/  index.ts (invoke wrappers), mock.ts, types.ts
+│   │   └── ui/   Switch.svelte, NumberField.svelte, DayTimeline.svelte, WeekBars.svelte
+│   ├── styles/   tokens.css, base.css
+│   └── assets/fonts/geist-latin.woff2
+├── src-tauri/
+│   ├── Cargo.toml / Cargo.lock
+│   ├── tauri.conf.json
+│   ├── capabilities/ app.json, reminder.json
+│   ├── icons/       app icon + tray frames
+│   ├── migrations/  001_init.sql
+│   └── src/
+│       ├── main.rs, lib.rs
+│       ├── scheduler.rs   (+ unit tests, fake clock)
+│       ├── activity.rs    (Win32; trait so tests use a fake)
+│       ├── tray.rs, windows.rs, commands.rs
+│       ├── store.rs, stats.rs, settings.rs, export.rs
+└── .github/workflows/ci.yml        # test, audit, build the Windows installer
+```
+
+---
+
+## 6. Data (one SQLite file, `%LOCALAPPDATA%\BlinkAssist\blink.db`)
+
+```sql
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+
+CREATE TABLE settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL            -- JSON scalar, validated in Rust on read and write
+);
+
+-- One row per reminder outcome.
+CREATE TABLE breaks (
+  id          INTEGER PRIMARY KEY,
+  due_at      INTEGER NOT NULL,  -- unix ms when it came due
+  shown_at    INTEGER,           -- null if never shown (e.g. app quit while held)
+  ended_at    INTEGER,
+  outcome     TEXT NOT NULL CHECK (outcome IN ('taken','snoozed','skipped','missed')),
+  held_ms     INTEGER NOT NULL DEFAULT 0,  -- time spent waiting on fullscreen/DND
+  paused_ms   INTEGER NOT NULL DEFAULT 0   -- countdown time paused by input
+);
+CREATE INDEX breaks_due_at ON breaks(due_at);
+
+-- Stretches of active screen time (drives the day timeline and screen-time totals).
+CREATE TABLE active_spans (
+  id        INTEGER PRIMARY KEY,
+  start_at  INTEGER NOT NULL,
+  end_at    INTEGER NOT NULL     -- updated every 5 min while open, closed on idle
+);
+CREATE INDEX active_spans_start ON active_spans(start_at);
+
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_version, etc.
+```
+
+- Roughly 20–40 rows a day, so stats are computed by query. No rollup tables are needed.
+- Retention (default 1 year) is pruned once at startup.
+- "Longest stretch without a break" and "days in a row above 75% taken" are derived in `stats.rs`.
+- CSV export writes `breaks` and `active_spans` to a file the user picks. Delete wipes both tables.
+
+### IPC commands (the whole surface)
+
+| Command | Window allowed | Notes |
+|---|---|---|
+| `reminder_snooze`, `reminder_skip`, `reminder_state` | reminder | |
+| `get_today`, `get_history(from, to)` | app | Range-checked |
+| `get_settings`, `set_settings(patch)` | app | Every field validated against min/max |
+| `take_break_now`, `pause(minutes)` | app | minutes ∈ {30, 60, until-tomorrow} |
+| `export_csv`, `delete_history` | app | Delete asks for confirmation in the UI |
+
+---
+
+## 7. Performance budgets (targets; measured at M7, and fail the milestone if missed)
+
+| Measure | Target |
+|---|---|
+| Memory, no window open | < 15 MB private working set |
+| CPU, idle and counting | < 0.1 % average on a 4-core laptop; ≤ 1 wake every 5 s |
+| Reminder card visible after due time | < 150 ms (pre-created) |
+| Memory while the card is showing | < 80 MB, released within 5 s of it closing |
+| Installer size | < 8 MB |
+| Reminder bundle (JS+CSS) | < 10 KB gzipped |
+| App bundle (JS+CSS) | < 60 KB gzipped, excluding font |
+| Disk writes | < 1 write/min on average |
+
+Rust release profile: `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
+
+---
+
+## 8. Security and privacy
+
+- **No network at all.** Tauri has no HTTP, updater or shell plugins. CSP is `default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost`. There are no remote assets.
+- **Least-privilege capabilities**: each window gets only its own commands (see the table above). There is no filesystem plugin; the CSV export path comes from the native save dialog only.
+- **Input validation in Rust** for every command. SQL is parameterized only.
+- **Privacy by construction**: only input *timestamps* and the OS "quiet" flag are read. There are no keystrokes, window titles or process lists.
+- **Supply chain**: lockfiles are committed; `cargo audit`, `cargo deny` (licences and advisories) and `npm audit` run in CI; dependencies stay minimal.
+- **Installer**: NSIS, per-user install (no admin). Uninstalling removes the autostart key and offers to remove the data folder.
+- **Code signing**: an unsigned installer triggers a SmartScreen warning. Signing needs a certificate the owner buys; that's a later decision.
+- A dedicated security review runs at M8, before the installer ships.
+
+---
+
+## 9. Milestones
+
+Each milestone ends with its checks passing and a commit.
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | **Design approval** | Owner approves the storyboard and prototype (this gate) |
+| M1 | Scaffold Tauri 2 + Vite + Svelte, release profile, CI on `windows-latest`, web mode with mock API | CI builds an empty installer; `npm run dev:web` shows the shell |
+| M2 | Scheduler state machine + Win32 activity/quiet probe | Unit tests cover every transition with a fake clock |
+| M3 | Tray: icon frames, native menu, tooltip, pause actions, single instance, autostart | Manual check on Windows; pause and resume work |
+| M4 | Reminder card: non-activating window, countdown, blink cue, snooze/skip, pause on input, light/dark | Card never steals focus while typing in Notepad; Playwright test in web mode |
+| M5 | Storage: migrations, logging, retention | Rust tests against a temporary database |
+| M6 | App window: Today, History, Settings, CSV export, delete | Playwright tests in web mode; manual check on Windows |
+| M7 | Performance pass against §7 | Numbers recorded in `docs/perf.md` |
+| M8 | Security pass against §8 | Audits clean; review findings fixed |
+| M9 | Installer polish: icons, version info, uninstaller | Installs and uninstalls cleanly on fresh Windows 10 and 11 |
+
+**Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
+
+---
+
+## 10. Calls made for the owner to check
+
+- Windows 10/11 only for v1.
+- **Pause on input** is on by default, so a break only counts if the user actually looks away.
+- A card ignored for 2 minutes of continuous input disappears and is logged as **missed**.
+- Fullscreen reminders are **held, not dropped**. They show 10 s after leaving fullscreen.
+- Windows Do Not Disturb / Focus sessions are respected by default.
+- The tray menu is native for zero overhead, styled by Windows rather than custom.
+- Geist is the typeface (bundled, about 30 KB).
+- There is no sound by default; a soft chime is optional.

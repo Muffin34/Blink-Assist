@@ -208,19 +208,25 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 - Known limits, accepted for v1: a break held when the app quits leaves no row; a break snoozed and then abandoned (walked away, paused) counts as a snooze only; *Take a break now* counts as a due break. "Today" is the 24 hours from local midnight, so on the two daylight-saving change days it is off by an hour.
 - The tray's *Today* line is refreshed when a break is saved and when the day changes.
 - "Longest stretch without a break" and "days in a row above 75% taken" are derived in `stats.rs`.
-- CSV export writes `breaks` and `active_spans` to a file the user picks. Delete wipes both tables.
+- CSV export writes one row per break and per stretch of screen time (UTC times, ISO 8601) to a file the user picks. Delete wipes both tables, then compacts the file so nothing deleted stays on disk.
+- Settings are one JSON object in the same file. Changing *Keep history for* prunes older rows straight away.
 
 ### IPC commands (the whole surface)
 
 | Command | Window allowed | Notes |
 |---|---|---|
 | `reminder_snooze`, `reminder_skip`, `reminder_state` | reminder | |
-| `get_today`, `get_history(from, to)` | app | Range-checked |
-| `get_settings`, `set_settings(patch)` | app | Every field validated against min/max |
-| `take_break_now`, `pause(minutes)` | app | minutes ∈ {30, 60, until-tomorrow} |
-| `resume` | app | Shown in the tray menu as *Resume reminders* while paused |
-| `restore_defaults`, `finish_welcome` | app | |
-| `export_csv`, `delete_history` | app | Delete asks for confirmation in the UI |
+| `get_today` | app | Totals, the timeline (stretches and breaks) and the streak |
+| `get_history(days)` | app | days ∈ 1..366, oldest first, today last |
+| `get_settings`, `set_settings(settings)` | app | The whole object; unknown fields refused, every number range-checked, night hours must be HH:MM |
+| `restore_defaults` | app | Reminder timings and the quiet rule only; looks and data stay |
+| `set_start_with_windows(on)` | app | |
+| `take_break_now`, `finish_welcome` | app | |
+| `export_csv` | app | Opens the Windows save dialog; the app never picks a path itself |
+| `delete_history` | app | Asks for confirmation in the UI first |
+| `take_requested_page` | app | Which page the tray asked for |
+
+Pause and resume are in the tray menu only, so they need no command. Every window's commands are listed in its capability file (`capabilities/app.json` is shared by the app window and the Welcome window, `capabilities/reminder.json` covers the card).
 
 ---
 
@@ -286,4 +292,4 @@ Each milestone ends with its checks passing and a commit.
 - The Day/Night choice (title-bar switch and Appearance setting) is saved in settings and shared with the reminder card (M6), so it survives closing the window.
 - Appearance defaults to Match Windows. The Day/Night switch in the window title bar is a quick override; Scheduled night defaults to 19:00 to 07:00.
 - Geist is the typeface (bundled, about 30 KB).
-- There is no sound by default; a soft chime is optional.
+- There is no sound by default; a soft chime is optional. It is made in the card with Web Audio (no sound file), plays once when a card appears, and may need a check on Windows, where WebView2 can hold back audio in a window nobody has clicked.

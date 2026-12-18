@@ -6,7 +6,7 @@ The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard c
 
 ## Status
 
-Milestones M1 to M5 are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), the tray (live progress icon, pause and resume, Start with Windows), the reminder card (top-right, never takes focus, pauses while you type, snooze and skip), and saved history (breaks and screen time kept in a local database; the Today page and tray show real numbers). The full dashboard and settings arrive in M6.
+Milestones M1 to M6 are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), the tray (live progress icon, pause and resume, Start with Windows), the reminder card (top-right, never takes focus, pauses while you type, snooze and skip), saved history (breaks and screen time kept in a local database), and the app window (Today timeline and totals, a five-week History calendar, every setting saved, Day/Night shared with the card, CSV export, delete, and a first-run Welcome). Next: M7 measures and trims memory and CPU, M8 is the security review, M9 polishes the installer.
 
 ## Get the installer
 

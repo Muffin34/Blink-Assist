@@ -6,7 +6,7 @@ The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard c
 
 ## Status
 
-Milestones M1 to M3 are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), and the tray (live progress icon, tooltip, pause and resume, Start with Windows, one copy at a time). The reminder card itself arrives in M4.
+Milestones M1 to M4 are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), the tray (live progress icon, pause and resume, Start with Windows), and the reminder card (top-right, never takes focus, pauses while you type, snooze and skip). Saved history arrives in M5.
 
 ## Get the installer
 
@@ -34,6 +34,18 @@ Run the real desktop app:
 
 ```bash
 npm run tauri dev
+```
+
+To see a reminder without waiting 20 minutes, give a debug build a short interval (in seconds of use). Release builds ignore this:
+
+```bash
+BLINK_DEBUG_INTERVAL_S=15 npm run tauri dev
+```
+
+Browser tests for the reminder card (web mode):
+
+```bash
+npm run e2e
 ```
 
 Checks:

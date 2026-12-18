@@ -163,6 +163,7 @@ mod tests {
             State::Breaking {
                 remaining_ms: 20 * SEC,
                 input_run_ms: 0,
+                paused: false,
             },
             0,
             I,

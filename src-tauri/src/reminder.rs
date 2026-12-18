@@ -1,0 +1,393 @@
+//! The reminder card window (SPEC.md 4): top-right of the monitor that holds the cursor,
+//! inside the work area, always on top, never in the taskbar, and never focused
+//! (`focusable(false)` makes Windows give it `WS_EX_NOACTIVATE`), so typing keeps going to
+//! the app you were in.
+//!
+//! The window is created a few seconds before it is due, hidden, so it appears at once, and it
+//! is destroyed when the break ends, which releases the WebView's memory.
+
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
+
+use crate::engine::{Engine, Update};
+use crate::scheduler::{Config, Event, Outcome, State as SchedState, MIN};
+
+pub const LABEL: &str = "reminder";
+/// The window: the 360 px card plus 8 px around it for its shadow (see reminder.css).
+const WIN_W: f64 = 376.0;
+const WIN_H: f64 = 272.0;
+/// 8 px here plus the 8 px shadow margin puts the card 16 px from the screen edges.
+const EDGE_GAP: f64 = 8.0;
+/// Pre-create the hidden window when the card is this close (one 5 s tick plus margin).
+const PRECREATE_MS: u64 = 8_000;
+/// How long the "Break taken" pill stays before the window closes.
+const PILL_MS: u64 = 2_500;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Run,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardOutcome {
+    Taken,
+    Snoozed,
+    Skipped,
+}
+
+/// What the card shows. Matches `CardState` in `src/windows/reminder/card.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardState {
+    pub phase: Phase,
+    pub remaining_ms: u64,
+    pub break_ms: u64,
+    pub paused: bool,
+    pub outcome: Option<CardOutcome>,
+    pub next_minutes: u64,
+}
+
+/// The running card, if a break is on.
+pub fn running(u: &Update) -> Option<CardState> {
+    match u.state {
+        SchedState::Breaking {
+            remaining_ms,
+            paused,
+            ..
+        } => Some(CardState {
+            phase: Phase::Run,
+            remaining_ms,
+            break_ms: u.config.break_ms,
+            paused,
+            outcome: None,
+            next_minutes: u.config.interval_ms.div_ceil(MIN),
+        }),
+        _ => None,
+    }
+}
+
+/// The closing pill, or `None` when the card should just disappear (missed, or hidden
+/// because of fullscreen or a pause).
+pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
+    let (o, next) = match outcome {
+        Outcome::Taken => (CardOutcome::Taken, config.interval_ms),
+        Outcome::Skipped => (CardOutcome::Skipped, config.interval_ms),
+        Outcome::Snoozed => (CardOutcome::Snoozed, config.snooze_ms),
+        Outcome::Missed | Outcome::Interrupted => return None,
+    };
+    Some(CardState {
+        phase: Phase::Done,
+        remaining_ms: 0,
+        break_ms: config.break_ms,
+        paused: false,
+        outcome: Some(o),
+        next_minutes: next.div_ceil(MIN),
+    })
+}
+
+/// Whether the card is due within a few seconds, so the window should exist (hidden) already.
+pub fn near_due(u: &Update) -> bool {
+    match u.state {
+        SchedState::Counting => u.config.interval_ms.saturating_sub(u.active_ms) <= PRECREATE_MS,
+        SchedState::Snoozed { until } => until.saturating_sub(u.now_ms) <= PRECREATE_MS,
+        // Quiet has ended and the card shows after the short grace period.
+        SchedState::Held {
+            quiet_ended_at: Some(_),
+        } => true,
+        _ => false,
+    }
+}
+
+/// Top-right corner of a work area (physical pixels), `gap` from its top and right edges.
+pub fn place(work_pos: (i32, i32), work_size: (u32, u32), win: (u32, u32), gap: u32) -> (i32, i32) {
+    let right = work_pos.0 + work_size.0 as i32;
+    let x = (right - win.0 as i32 - gap as i32).max(work_pos.0);
+    (x, work_pos.1 + gap as i32)
+}
+
+/// Card window bookkeeping, only touched on the UI thread.
+#[derive(Default)]
+pub struct CardWindow(Mutex<Card>);
+
+#[derive(Default)]
+struct Card {
+    /// Set while the closing pill is up.
+    done: Option<CardState>,
+    /// Bumped on every show and hide, so a late "close after the pill" for an old card never
+    /// closes a newer one.
+    generation: u64,
+}
+
+pub fn apply(app: &AppHandle, u: Update) {
+    let state = app.state::<CardWindow>();
+    let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    match u.event {
+        Some(Event::Show) => {
+            card.generation += 1;
+            card.done = None;
+            if let Err(e) = show(app) {
+                eprintln!("reminder card could not be shown: {e}");
+            }
+            send(app, running(&u));
+        }
+        Some(Event::Hide(outcome)) => {
+            card.generation += 1;
+            match finished(outcome, &u.config) {
+                Some(pill) => {
+                    card.done = Some(pill);
+                    send(app, Some(pill));
+                    close_later(app, card.generation);
+                }
+                None => {
+                    card.done = None;
+                    close(app);
+                }
+            }
+        }
+        None => {
+            if let Some(running) = running(&u) {
+                send(app, Some(running));
+            } else if card.done.is_none() {
+                if near_due(&u) {
+                    let _ = create_hidden(app);
+                } else {
+                    // A pre-created card that is no longer due (you stepped away, or paused).
+                    close(app);
+                }
+            }
+        }
+    }
+}
+
+fn send(app: &AppHandle, state: Option<CardState>) {
+    if let Some(s) = state {
+        let _ = app.emit_to(LABEL, "reminder", s);
+    }
+}
+
+fn create_hidden(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        return Ok(w);
+    }
+    WebviewWindowBuilder::new(
+        app,
+        LABEL,
+        WebviewUrl::App("src/windows/reminder/index.html".into()),
+    )
+    .title("Look away")
+    .inner_size(WIN_W, WIN_H)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focusable(false)
+    .focused(false)
+    .visible(false)
+    .build()
+}
+
+/// Moves the card to the top-right of the monitor under the cursor, then shows it without
+/// taking focus.
+fn show(app: &AppHandle) -> tauri::Result<()> {
+    let w = create_hidden(app)?;
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(m) = monitor {
+        let scale = m.scale_factor();
+        let size = PhysicalSize::new(
+            (WIN_W * scale).round() as u32,
+            (WIN_H * scale).round() as u32,
+        );
+        let area = m.work_area();
+        let (x, y) = place(
+            (area.position.x, area.position.y),
+            (area.size.width, area.size.height),
+            (size.width, size.height),
+            (EDGE_GAP * scale).round() as u32,
+        );
+        w.set_size(size)?;
+        w.set_position(PhysicalPosition::new(x, y))?;
+    }
+    w.show()
+}
+
+fn close(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.close();
+    }
+}
+
+fn close_later(app: &AppHandle, generation: u64) {
+    let h = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(PILL_MS));
+        let h2 = h.clone();
+        let _ = h.run_on_main_thread(move || {
+            let state = h2.state::<CardWindow>();
+            let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
+            if card.generation == generation {
+                card.done = None;
+                close(&h2);
+            }
+        });
+    });
+}
+
+// Commands for the card window only (capabilities/reminder.json). Async, so they run off the
+// UI thread and the engine's update is posted there rather than applied inside the call.
+
+#[tauri::command]
+pub async fn reminder_snooze(engine: State<'_, Engine>) -> Result<(), ()> {
+    engine.command(|s, now| s.snooze(now));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reminder_skip(engine: State<'_, Engine>) -> Result<(), ()> {
+    engine.command(|s, _| s.skip());
+    Ok(())
+}
+
+/// The current card, for a window that has just loaded and may have missed an update.
+#[tauri::command]
+pub async fn reminder_state(
+    engine: State<'_, Engine>,
+    card: State<'_, CardWindow>,
+) -> Result<Option<CardState>, ()> {
+    let done = card.0.lock().unwrap_or_else(|e| e.into_inner()).done;
+    Ok(done.or_else(|| running(&engine.snapshot())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scheduler::SEC;
+
+    fn update(state: SchedState, active_ms: u64, now_ms: u64) -> Update {
+        Update {
+            event: None,
+            state,
+            active_ms,
+            config: Config::default(),
+            now_ms,
+        }
+    }
+
+    #[test]
+    fn places_the_card_top_right_inside_the_work_area() {
+        // 1920x1040 work area (taskbar at the bottom), 100 % scale.
+        assert_eq!(place((0, 0), (1920, 1040), (376, 258), 8), (1536, 8));
+        // A second monitor to the left, at 150 %.
+        assert_eq!(place((-2880, 0), (2880, 1620), (564, 387), 12), (-576, 12));
+        // Taskbar on the top or left: the work area starts lower or further right.
+        assert_eq!(place((0, 48), (1920, 1032), (376, 258), 8), (1536, 56));
+        // Never past the left edge on a tiny screen.
+        assert_eq!(place((100, 0), (300, 600), (376, 258), 8), (100, 8));
+    }
+
+    #[test]
+    fn running_card_reports_the_countdown() {
+        let u = update(
+            SchedState::Breaking {
+                remaining_ms: 12 * SEC,
+                input_run_ms: 0,
+                paused: true,
+            },
+            0,
+            0,
+        );
+        let c = running(&u).unwrap();
+        assert_eq!(c.phase, Phase::Run);
+        assert_eq!(c.remaining_ms, 12 * SEC);
+        assert_eq!(c.break_ms, 20 * SEC);
+        assert!(c.paused);
+        assert_eq!(running(&update(SchedState::Counting, 0, 0)), None);
+    }
+
+    #[test]
+    fn pills_say_when_the_next_card_comes() {
+        let c = Config::default();
+        assert_eq!(
+            finished(Outcome::Taken, &c).map(|p| (p.outcome, p.next_minutes)),
+            Some((Some(CardOutcome::Taken), 20))
+        );
+        assert_eq!(
+            finished(Outcome::Snoozed, &c).map(|p| (p.outcome, p.next_minutes)),
+            Some((Some(CardOutcome::Snoozed), 5))
+        );
+        assert_eq!(
+            finished(Outcome::Skipped, &c).map(|p| p.outcome),
+            Some(Some(CardOutcome::Skipped))
+        );
+        assert_eq!(finished(Outcome::Missed, &c), None);
+        assert_eq!(finished(Outcome::Interrupted, &c), None);
+    }
+
+    #[test]
+    fn pre_creates_only_just_before_the_card() {
+        let i = 20 * MIN;
+        assert!(!near_due(&update(SchedState::Counting, i - 10 * SEC, 0)));
+        assert!(near_due(&update(SchedState::Counting, i - 5 * SEC, 0)));
+        assert!(near_due(&update(
+            SchedState::Snoozed { until: 60 * SEC },
+            0,
+            55 * SEC
+        )));
+        assert!(!near_due(&update(
+            SchedState::Snoozed { until: 5 * MIN },
+            0,
+            0
+        )));
+        assert!(near_due(&update(
+            SchedState::Held {
+                quiet_ended_at: Some(0)
+            },
+            i,
+            0
+        )));
+        assert!(!near_due(&update(
+            SchedState::Held {
+                quiet_ended_at: None
+            },
+            i,
+            0
+        )));
+        assert!(!near_due(&update(SchedState::Idle, 0, 0)));
+        assert!(!near_due(&update(SchedState::Paused { until: None }, 0, 0)));
+    }
+
+    #[test]
+    fn card_state_uses_the_frontend_field_names() {
+        let json = serde_json::to_value(finished(Outcome::Taken, &Config::default())).unwrap();
+        let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "breakMs",
+                "nextMinutes",
+                "outcome",
+                "paused",
+                "phase",
+                "remainingMs"
+            ]
+        );
+        assert_eq!(json["phase"], "done");
+        assert_eq!(json["outcome"], "taken");
+    }
+}

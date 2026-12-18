@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reminder-skip"
+description = "Enables the reminder_skip command without any pre-configured scope."
+commands.allow = ["reminder_skip"]
+
+[[permission]]
+identifier = "deny-reminder-skip"
+description = "Denies the reminder_skip command without any pre-configured scope."
+commands.deny = ["reminder_skip"]

@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "reminder-window",
+  "description": "The reminder card: read its countdown, snooze or skip. Nothing else.",
+  "windows": [
+    "reminder"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-reminder-snooze",
+    "allow-reminder-skip",
+    "allow-reminder-state"
+  ]
+}

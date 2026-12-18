@@ -2,7 +2,6 @@
 //! rest). Updates arrive from the engine on the UI thread; anything unchanged is skipped, so
 //! in practice the icon changes at most once a minute.
 
-use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use tauri::image::Image;
@@ -23,8 +22,6 @@ const TRAY_ID: &str = "main";
 #[derive(Default)]
 pub struct TrayState {
     shown: Mutex<Option<Shown>>,
-    /// Updates waiting for the UI thread, oldest first.
-    queue: Mutex<VecDeque<Update>>,
 }
 
 struct Shown {
@@ -67,42 +64,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Called by the engine with its lock held: queue the update (so the queue order is the order
-/// the state changed) and ask the UI thread to drain it. Never waits on the UI thread.
-pub fn post(app: &AppHandle, u: Update) {
-    let state = app.state::<TrayState>();
-    state
-        .queue
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push_back(u);
-    let h = app.clone();
-    let _ = app.run_on_main_thread(move || drain(&h));
-}
-
-/// Applies every queued update in order. If a menu click runs this straight away, it still
-/// applies any older tick first, so a stale update can never land after a newer one.
-fn drain(app: &AppHandle) {
-    let state = app.state::<TrayState>();
-    loop {
-        let next = state
-            .queue
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .pop_front();
-        match next {
-            Some(u) => apply(app, u),
-            None => break,
-        }
-    }
-}
-
 /// Applies one engine update. Runs on the UI thread.
-fn apply(app: &AppHandle, u: Update) {
+pub fn apply(app: &AppHandle, u: Update) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    let view = status::view(u.state, u.active_ms, u.interval_ms, u.now_ms);
+    let view = status::view(u.state, u.active_ms, u.config.interval_ms, u.now_ms);
     let dark = !tray_icon::taskbar_is_light();
     let state = app.state::<TrayState>();
     let mut guard = state.shown.lock().unwrap_or_else(|e| e.into_inner());
@@ -157,6 +124,9 @@ fn build_menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Built> {
     let menu = Menu::new(app)?;
     menu.append(&status)?;
     menu.append(&sep()?)?;
+    if !view.paused {
+        menu.append(&item("break_now", "Take a break now")?)?;
+    }
     if view.paused {
         menu.append(&item("resume", "Resume reminders")?)?;
     } else {
@@ -176,6 +146,7 @@ fn build_menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Built> {
 fn on_menu(app: &AppHandle, id: &str) {
     let engine = app.state::<Engine>();
     match id {
+        "break_now" => engine.command(|s, _| s.take_break_now()),
         "pause30" => engine.command(|s, now| s.pause(Some(now + 30 * MIN))),
         "pause60" => engine.command(|s, now| s.pause(Some(now + 60 * MIN))),
         "pause_tomorrow" => {

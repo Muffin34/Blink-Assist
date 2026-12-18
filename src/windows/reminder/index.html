@@ -5,7 +5,7 @@
     <title>Look away</title>
   </head>
   <body>
-    <div class="card" role="status">
+    <div class="card" id="card" role="status" aria-live="polite">
       <div class="top">
         <svg class="eye" aria-hidden="true" width="30" height="30" viewBox="0 0 30 30">
           <path d="M3 15c3.5-5.5 7.5-8 12-8s8.5 2.5 12 8c-3.5 5.5-7.5 8-12 8s-8.5-2.5-12-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
@@ -31,6 +31,10 @@
         <button type="button" class="btn" id="snooze">Snooze 5 min</button>
         <button type="button" class="btn quiet" id="skip">Skip</button>
       </div>
+    </div>
+    <div class="pill" id="pill" role="status" hidden>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.3l2.6 2.6L11 4.4" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <span id="pill-text"></span>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

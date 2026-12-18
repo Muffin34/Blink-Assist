@@ -55,6 +55,8 @@ pub enum State {
     Breaking {
         remaining_ms: u64,
         input_run_ms: u64,
+        /// The countdown is held because of input in the last second.
+        paused: bool,
     },
     Snoozed {
         until: u64,
@@ -211,6 +213,7 @@ impl Scheduler {
             State::Breaking {
                 remaining_ms,
                 input_run_ms,
+                ..
             } => {
                 if s.quiet {
                     self.state = State::Held {
@@ -218,8 +221,8 @@ impl Scheduler {
                     };
                     return Some(Event::Hide(Outcome::Interrupted));
                 }
-                let input_now = s.idle_ms < COUNTDOWN_INPUT_MS;
-                let remaining = if c.pause_on_input && input_now {
+                let paused = c.pause_on_input && s.idle_ms < COUNTDOWN_INPUT_MS;
+                let remaining = if paused {
                     remaining_ms
                 } else {
                     remaining_ms.saturating_sub(dt)
@@ -238,6 +241,7 @@ impl Scheduler {
                 self.state = State::Breaking {
                     remaining_ms: remaining,
                     input_run_ms: run,
+                    paused,
                 };
                 None
             }
@@ -298,6 +302,7 @@ impl Scheduler {
         self.state = State::Breaking {
             remaining_ms: self.config.break_ms,
             input_run_ms: 0,
+            paused: false,
         };
         Event::Show
     }
@@ -519,9 +524,26 @@ mod tests {
             sim.s.state(),
             State::Breaking {
                 remaining_ms: 20 * SEC,
-                input_run_ms: 10 * SEC
+                input_run_ms: 10 * SEC,
+                paused: true,
             }
         );
+    }
+
+    #[test]
+    fn the_card_knows_when_the_countdown_resumes() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        sim.run(SEC, 250, true);
+        assert!(matches!(
+            sim.s.state(),
+            State::Breaking { paused: true, .. }
+        ));
+        sim.run(2 * SEC, 250, false);
+        assert!(matches!(
+            sim.s.state(),
+            State::Breaking { paused: false, .. }
+        ));
     }
 
     #[test]

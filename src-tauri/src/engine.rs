@@ -20,7 +20,7 @@ pub struct Update {
     pub event: Option<Event>,
     pub state: State,
     pub active_ms: u64,
-    pub interval_ms: u64,
+    pub config: Config,
     pub now_ms: u64,
 }
 
@@ -35,14 +35,18 @@ struct Inner {
 }
 
 impl Inner {
-    fn emit(&self, event: Option<Event>, now_ms: u64) {
-        (self.on_update)(Update {
+    fn snapshot(&self, event: Option<Event>, now_ms: u64) -> Update {
+        Update {
             event,
             state: self.scheduler.state(),
             active_ms: self.scheduler.active_ms(),
-            interval_ms: self.scheduler.config().interval_ms,
+            config: self.scheduler.config(),
             now_ms,
-        });
+        }
+    }
+
+    fn emit(&self, event: Option<Event>, now_ms: u64) {
+        (self.on_update)(self.snapshot(event, now_ms));
     }
 }
 
@@ -83,6 +87,11 @@ impl Engine {
             .spawn(move || run(&worker, &probe))
             .expect("could not start the scheduler thread");
         Self { shared }
+    }
+
+    /// The current state, for windows that load after an update was sent.
+    pub fn snapshot(&self) -> Update {
+        lock(&self.shared.inner).snapshot(None, activity::now_ms())
     }
 
     pub fn next_break_in_ms(&self) -> Option<u64> {
@@ -165,7 +174,7 @@ mod tests {
         let first = rx.recv_timeout(Duration::from_secs(2)).unwrap();
         assert_eq!(first.event, None);
         assert_eq!(first.state, crate::scheduler::State::Counting);
-        assert_eq!(first.interval_ms, 20 * 60_000);
+        assert_eq!(first.config.interval_ms, 20 * 60_000);
     }
 
     #[test]
@@ -182,6 +191,7 @@ mod tests {
             crate::scheduler::State::Breaking {
                 remaining_ms,
                 input_run_ms,
+                ..
             } => {
                 assert_eq!(remaining_ms, 20_000);
                 assert!(input_run_ms > 0, "thread never ticked");

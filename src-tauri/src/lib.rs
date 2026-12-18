@@ -2,10 +2,12 @@ pub mod activity;
 mod app_window;
 mod commands;
 mod engine;
+mod reminder;
 pub mod scheduler;
 mod status;
 mod tray;
 mod tray_icon;
+mod ui;
 
 use tauri::Manager;
 
@@ -22,17 +24,35 @@ pub fn run() {
         ))
         .invoke_handler(tauri::generate_handler![
             commands::get_today,
-            app_window::take_requested_page
+            app_window::take_requested_page,
+            reminder::reminder_snooze,
+            reminder::reminder_skip,
+            reminder::reminder_state
         ])
         .setup(|app| {
             app.manage(app_window::RequestedPage::default());
+            app.manage(reminder::CardWindow::default());
+            app.manage(ui::UiQueue::default());
             tray::create(app.handle())?;
-            // Updates are queued for the UI thread in order, never waited on (see tray::post).
-            // The reminder card arrives in M4; until then only the tray follows the scheduler.
+            // Updates go to the tray and the card on the UI thread, in order (see ui.rs).
             let handle = app.handle().clone();
-            app.manage(engine::Engine::start(activity::SystemProbe, move |u| {
-                tray::post(&handle, u)
-            }));
+            let engine =
+                engine::Engine::start(activity::SystemProbe, move |u| ui::post(&handle, u));
+            // Debug builds only: BLINK_DEBUG_INTERVAL_S=10 makes a card come every 10 s of use,
+            // for trying the card without waiting 20 minutes. Release builds ignore it.
+            #[cfg(debug_assertions)]
+            if let Some(secs) = std::env::var("BLINK_DEBUG_INTERVAL_S")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+            {
+                engine.command(|s, _| {
+                    let mut c = s.config();
+                    c.interval_ms = secs.max(1) * 1000;
+                    s.set_config(c);
+                    None
+                });
+            }
+            app.manage(engine);
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -62,8 +62,6 @@ pub struct CardState {
     pub snooze_minutes: u64,
     /// Day or night from the Appearance setting; `None` follows Windows.
     pub night: Option<bool>,
-    /// Play the soft chime when the card appears.
-    pub chime: bool,
 }
 
 /// The running card, if a break is on.
@@ -82,7 +80,6 @@ pub fn running(u: &Update) -> Option<CardState> {
             next_minutes: u.config.interval_ms.div_ceil(MIN),
             snooze_minutes: u.config.snooze_ms.div_ceil(MIN),
             night: None,
-            chime: false,
         }),
         _ => None,
     }
@@ -106,7 +103,6 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         next_minutes: next.div_ceil(MIN),
         snooze_minutes: config.snooze_ms.div_ceil(MIN),
         night: None,
-        chime: false,
     })
 }
 
@@ -159,6 +155,9 @@ pub fn apply(app: &AppHandle, u: Update) {
                 eprintln!("reminder card could not be shown: {e}");
             }
             send(app, &card, running(&u));
+            if app.state::<SettingsState>().get().chime {
+                crate::chime::play();
+            }
         }
         Some(Event::Hide(outcome)) => {
             card.generation += 1;
@@ -211,7 +210,6 @@ fn with_look(app: &AppHandle, s: CardState) -> CardState {
     let settings = app.state::<SettingsState>().get();
     CardState {
         night: settings.night(status::local_ms_since_midnight()),
-        chime: settings.chime,
         ..s
     }
 }
@@ -451,7 +449,6 @@ mod tests {
             keys,
             [
                 "breakMs",
-                "chime",
                 "nextMinutes",
                 "night",
                 "outcome",

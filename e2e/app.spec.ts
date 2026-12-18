@@ -122,3 +122,51 @@ test('the Welcome window explains the app and can show a reminder', async ({ pag
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await noStyleAttributes(page);
 });
+
+test('a shorter history asks before deleting old days', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  const keep = page.getByLabel('Keep history for');
+  await keep.selectOption('90d');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('older than 90 days will be deleted now');
+  await expect(keep).toHaveValue('1y');
+  // Focus starts on the safe choice, and Cancel returns it to the list.
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(ask).toBeHidden();
+  await expect(keep).toBeFocused();
+  await expect(keep).toHaveValue('1y');
+
+  await keep.selectOption('90d');
+  await page.getByRole('button', { name: 'Keep 90 days' }).click();
+  await expect(keep).toHaveValue('90d');
+  // Longer needs no question.
+  await keep.selectOption('forever');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(keep).toHaveValue('forever');
+});
+
+test('the delete confirmation takes focus and gives it back', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+});
+
+test('night hours need different start and end times', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  await page.getByLabel('Appearance').selectOption('scheduled');
+  await page.getByLabel('Night ends').fill('19:00');
+  await page.getByLabel('Night ends').blur();
+  await expect(page.getByText('Night needs different start and end times.')).toBeVisible();
+  await expect(page.getByLabel('Night ends')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('missed breaks and days without breaks have their own legend entries', async ({ page }) => {
+  await page.goto(APP);
+  await expect(page.getByText('Missed, card ignored')).toBeVisible();
+  await page.goto(`${APP}?p=h#history`);
+  await expect(page.getByText('No breaks due')).toBeVisible();
+  await expect(page.locator('.cell.quiet')).toHaveCount(1);
+});

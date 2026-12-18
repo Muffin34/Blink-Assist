@@ -64,7 +64,8 @@
               role="listitem"
               class="cell t{c.tier}"
               class:future={!c.day}
-              class:none={c.day && c.share == null}
+              class:none={c.day && c.share == null && c.day.screenMinutes === 0}
+              class:quiet={c.day && c.share == null && c.day.screenMinutes > 0}
               class:today={c.today}
               aria-label={label(c)}
             >
@@ -77,6 +78,7 @@
           <li><span class="key t1"></span>Under half</li>
           <li><span class="key t2"></span>Half or more</li>
           <li><span class="key t3"></span>Three in four or more</li>
+          <li><span class="key quiet"></span>No breaks due</li>
           <li><span class="key none"></span>No screen time</li>
         </ul>
       </div>
@@ -191,6 +193,10 @@
   .cell.none {
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--field-border);
+  }
+  .cell.quiet,
+  .key.quiet {
+    background: var(--track);
   }
   .cell.future {
     background: transparent;

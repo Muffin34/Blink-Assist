@@ -70,6 +70,23 @@ pub fn day_bounds(wall: u64, ms_since_midnight: u64) -> (u64, u64) {
     (start, start + DAY_MS)
 }
 
+/// The local midnights starting the last `n` days, oldest first, then the end of today.
+/// A past day's midnight is shifted by how much the UTC offset differed then, so days
+/// before a daylight-saving change still start at midnight, not an hour off.
+pub fn day_starts(today_start: u64, n: usize, offset: impl Fn(u64) -> i64) -> Vec<u64> {
+    let now_offset = offset(today_start);
+    let mut v: Vec<u64> = (1..n.max(1) as u64)
+        .rev()
+        .map(|k| {
+            let guess = today_start.saturating_sub(k * DAY_MS);
+            (guess as i64 + now_offset - offset(guess)).max(0) as u64
+        })
+        .collect();
+    v.push(today_start);
+    v.push(today_start + DAY_MS);
+    v
+}
+
 /// The tray's line for today.
 pub fn today_line(t: &DayTotals) -> String {
     if t.due == 0 {
@@ -77,6 +94,25 @@ pub fn today_line(t: &DayTotals) -> String {
     } else {
         let s = if t.due == 1 { "" } else { "s" };
         format!("Today: {} of {} break{s} taken", t.taken, t.due)
+    }
+}
+
+/// What the app learns once the file is open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ready {
+    pub settings: Settings,
+    /// A brand-new file: no settings saved and no history. Only then is the Welcome shown
+    /// and Start with Windows switched on. A file that could not be opened is not a first
+    /// run, so a locked file never undoes the user's choices.
+    pub first_run: bool,
+}
+
+fn ready_from(store: &Store) -> Ready {
+    let saved = store.setting(SETTINGS_KEY).ok().flatten();
+    let first_run = saved.is_none() && matches!(store.newest_ms(), Ok(None));
+    Ready {
+        settings: saved.map_or_else(Settings::default, |s| Settings::from_json(&s)),
+        first_run,
     }
 }
 
@@ -90,24 +126,23 @@ impl History {
     /// not be), so the app can apply them; until then it runs on the defaults.
     pub fn open(
         path: PathBuf,
-        on_ready: impl FnOnce(Settings) + Send + 'static,
+        on_ready: impl FnOnce(Ready) + Send + 'static,
         on_change: impl Fn(DayTotals) + Send + 'static,
     ) -> Self {
         Self::start(
             move || {
                 let Ok(store) = Store::open(&path) else {
-                    on_ready(Settings::default());
+                    on_ready(Ready {
+                        settings: Settings::default(),
+                        first_run: false,
+                    });
                     return None;
                 };
-                let settings = store
-                    .setting(SETTINGS_KEY)
-                    .ok()
-                    .flatten()
-                    .map_or_else(Settings::default, |s| Settings::from_json(&s));
-                if let Some(keep) = settings.retention.ms() {
+                let ready = ready_from(&store);
+                if let Some(keep) = ready.settings.retention.ms() {
                     let _ = store.prune_old(wall_now_ms(), keep);
                 }
-                on_ready(settings);
+                on_ready(ready);
                 Some(store)
             },
             system_clock,
@@ -173,9 +208,13 @@ impl History {
     /// Totals for the last `n` local days, oldest first; the last is today.
     pub fn days(&self, wall: u64, ms_since_midnight: u64, n: usize) -> Vec<DayTotals> {
         let today = day_bounds(wall, ms_since_midnight).0;
-        let first = today.saturating_sub(DAY_MS * (n.max(1) as u64 - 1));
-        let (breaks, spans) = rows(&self.shared, first.saturating_sub(DAY_MS), today + DAY_MS);
-        stats::per_day(first, n, &breaks, &spans)
+        let starts = day_starts(today, n, crate::status::local_offset_ms);
+        let (breaks, spans) = rows(
+            &self.shared,
+            starts[0].saturating_sub(DAY_MS),
+            today + DAY_MS,
+        );
+        stats::per_day(&starts, &breaks, &spans)
     }
 
     /// Saves the settings (and prunes now if the retention got shorter). Never blocks.
@@ -367,6 +406,33 @@ mod tests {
     }
 
     #[test]
+    fn past_days_start_at_their_own_midnight_across_daylight_saving() {
+        const H: i64 = 3_600_000;
+        let today = 100 * DAY_MS;
+        // Same offset throughout: plain 24-hour steps.
+        assert_eq!(
+            day_starts(today, 3, |_| H),
+            [98 * DAY_MS, 99 * DAY_MS, today, today + DAY_MS]
+        );
+        // Summer (UTC+2) until day 99, winter (UTC+1) now: earlier midnights come an hour
+        // sooner in UTC, and day 99 is 25 hours long.
+        let summer_until = 99 * DAY_MS + 2 * H as u64;
+        let off = |t: u64| if t < summer_until { 2 * H } else { H };
+        let s = day_starts(today, 3, off);
+        assert_eq!(
+            s,
+            [
+                98 * DAY_MS - H as u64,
+                99 * DAY_MS - H as u64,
+                today,
+                today + DAY_MS
+            ]
+        );
+        assert_eq!(s[2] - s[1], DAY_MS + H as u64);
+        assert_eq!(day_starts(today, 1, off), [today, today + DAY_MS]);
+    }
+
+    #[test]
     fn day_bounds_start_at_local_midnight() {
         assert_eq!(
             day_bounds(10 * DAY_MS + 5_000, 5_000),
@@ -479,5 +545,25 @@ mod tests {
         let t = h.today(base + 21 * MIN, 9 * 60 * MIN + 21 * MIN);
         assert_eq!((t.taken, t.due), (1, 1));
         assert!(t.screen_ms >= 20 * MIN, "screen time {}", t.screen_ms);
+    }
+
+    #[test]
+    fn only_a_brand_new_file_is_a_first_run() {
+        let s = Store::open_in_memory().unwrap();
+        assert!(ready_from(&s).first_run);
+
+        // Upgrading from a version without settings: history exists, so not a first run.
+        s.insert_span(1_000, 2_000).unwrap();
+        assert!(!ready_from(&s).first_run);
+
+        let s = Store::open_in_memory().unwrap();
+        let saved = Settings {
+            chime: true,
+            ..Settings::default()
+        };
+        s.set_setting(SETTINGS_KEY, &saved.to_json()).unwrap();
+        let r = ready_from(&s);
+        assert!(!r.first_run);
+        assert_eq!(r.settings, saved);
     }
 }

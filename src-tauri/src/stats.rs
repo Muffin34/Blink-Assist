@@ -90,27 +90,21 @@ impl DayTotals {
     }
 }
 
-/// Totals for `n` days in a row, the first starting at `first_start`. `breaks` must be
-/// sorted by `due_at` (as the store returns them).
-pub fn per_day(
-    first_start: u64,
-    n: usize,
-    breaks: &[BreakRec],
-    spans: &[SpanRec],
-) -> Vec<DayTotals> {
-    (0..n as u64)
-        .map(|i| {
-            let start = first_start + i * DAY_MS;
-            let end = start + DAY_MS;
+/// Totals for each day between consecutive `starts` (local midnights, oldest first, the
+/// last being the end of today), so a daylight-saving change gives a 23 or 25 hour day.
+/// `breaks` and `spans` must be sorted by start time, as the store returns them.
+pub fn per_day(starts: &[u64], breaks: &[BreakRec], spans: &[SpanRec]) -> Vec<DayTotals> {
+    starts
+        .windows(2)
+        .map(|w| {
+            let (start, end) = (w[0], w[1]);
             // A day only needs its own breaks, and the day before's for cutting stretches.
             let lo = breaks.partition_point(|b| b.due_at < start.saturating_sub(DAY_MS));
             let hi = breaks.partition_point(|b| b.due_at < end);
-            let near: Vec<&SpanRec> = spans
-                .iter()
-                .filter(|s| s.start < end && s.end > start)
-                .collect();
-            let near: Vec<SpanRec> = near.into_iter().copied().collect();
-            day_totals(start, end, &breaks[lo..hi], &near)
+            // Stretches never overlap, so sorted by start they are sorted by end too.
+            let first = spans.partition_point(|s| s.end <= start);
+            let last = spans.partition_point(|s| s.start < end);
+            day_totals(start, end, &breaks[lo..hi], &spans[first..last.max(first)])
         })
         .collect()
 }
@@ -253,12 +247,24 @@ mod tests {
             start: 2 * DAY_MS - 10 * MIN,
             end: 2 * DAY_MS + 10 * MIN,
         }];
-        let days = per_day(0, 3, &breaks, &spans);
+        let days = per_day(&[0, DAY_MS, 2 * DAY_MS, 3 * DAY_MS], &breaks, &spans);
         assert_eq!(days.len(), 3);
         assert_eq!((days[0].taken, days[0].due), (0, 0));
         assert_eq!((days[1].taken, days[1].due), (1, 1));
         assert_eq!((days[2].taken, days[2].due), (1, 2));
         assert_eq!(days[1].screen_ms, 10 * MIN);
         assert_eq!(days[2].screen_ms, 10 * MIN);
+    }
+
+    #[test]
+    fn per_day_follows_uneven_days() {
+        let breaks = [BreakRec {
+            due_at: DAY_MS + 30 * MIN,
+            ended_at: DAY_MS + 31 * MIN,
+            outcome: BreakOutcome::Taken,
+        }];
+        // A 25-hour first day (clocks went back) holds a break 30 minutes past 24 hours.
+        let days = per_day(&[0, DAY_MS + 60 * MIN, 2 * DAY_MS + 60 * MIN], &breaks, &[]);
+        assert_eq!((days[0].due, days[1].due), (1, 0));
     }
 }

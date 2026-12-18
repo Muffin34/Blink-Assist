@@ -12,18 +12,12 @@ export interface CardState {
   snoozeMinutes: number;
   /** Day or night from the Appearance setting; null follows Windows. */
   night: boolean | null;
-  /** Play the soft chime when the card appears. */
-  chime: boolean;
 }
 
 export function themeFor(night: boolean | null, systemDark: boolean): 'day' | 'night' {
   return (night ?? systemDark) ? 'night' : 'day';
 }
 
-/** True when this state starts a new card, so the chime should play once. */
-export function startsCard(prev: CardState | null, next: CardState): boolean {
-  return next.phase === 'run' && (prev === null || prev.phase !== 'run');
-}
 
 export function pillText(outcome: Outcome, nextMinutes: number): string {
   const mins = `${nextMinutes} minute${nextMinutes === 1 ? '' : 's'}`;

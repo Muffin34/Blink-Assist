@@ -205,11 +205,13 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 - *Due* counts breaks that ended taken, skipped or missed. A snooze is logged but not counted on its own, because the same break returns. The longest stretch is split where a taken break ended, and where activity stopped.
 - The file is opened, checked and pruned on the history thread, never on the UI thread. Only a file SQLite reports as not a database or corrupt is renamed to `blink.db.damaged-<time>` (with its `-wal` and `-shm`, never deleted) and a fresh one started. Any other failure (locked by a scanner, disk full, no permission) leaves the file alone and the app runs that session without history; reminders always keep working. On Quit the journal is folded into the main file.
 - Pruning counts the year back from the newest stored row when the clock reads later than it, so a wrong clock at startup cannot wipe history. A clock set back starts a new stretch and never shortens a saved one.
-- Known limits, accepted for v1: a break held when the app quits leaves no row; a break snoozed and then abandoned (walked away, paused) counts as a snooze only; *Take a break now* counts as a due break. "Today" is the 24 hours from local midnight, so on the two daylight-saving change days it is off by an hour.
+- Known limits, accepted for v1: a break held when the app quits leaves no row; a break snoozed and then abandoned (walked away, paused) counts as a snooze only; *Take a break now* counts as a due break. "Today" is the 24 hours from local midnight, so on the two daylight-saving change days it is off by an hour. Past days on History, and the streak, start at each day's own local midnight, so they are right across a change.
 - The tray's *Today* line is refreshed when a break is saved and when the day changes.
 - "Longest stretch without a break" and "days in a row above 75% taken" are derived in `stats.rs`.
 - CSV export writes one row per break and per stretch of screen time (UTC times, ISO 8601) to a file the user picks. Delete wipes both tables, then compacts the file so nothing deleted stays on disk.
-- Settings are one JSON object in the same file. Changing *Keep history for* prunes older rows straight away.
+- Settings are one JSON object in the same file. Changing *Keep history for* to a shorter time asks first, then prunes older rows straight away.
+- Delete also removes any `blink.db.damaged-*` copies, which hold old history too. Deleted rows are overwritten (`secure_delete`), not just marked free.
+- First run means a brand-new file: no settings and no history. Only then is the Welcome shown (and saved as seen at once, however it is closed) and Start with Windows switched on. If the file cannot be opened, or history already exists from an earlier version, neither happens, so a locked file never undoes the user's choices.
 
 ### IPC commands (the whole surface)
 
@@ -218,15 +220,17 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 | `reminder_snooze`, `reminder_skip`, `reminder_state` | reminder | |
 | `get_today` | app | Totals, the timeline (stretches and breaks) and the streak |
 | `get_history(days)` | app | days ∈ 1..366, oldest first, today last |
-| `get_settings`, `set_settings(settings)` | app | The whole object; unknown fields refused, every number range-checked, night hours must be HH:MM |
+| `get_settings` | app, welcome | |
+| `set_settings(settings)` | app | The whole object; unknown fields refused, every number range-checked, night hours must be HH:MM |
 | `restore_defaults` | app | Reminder timings and the quiet rule only; looks and data stay |
-| `set_start_with_windows(on)` | app | |
-| `take_break_now`, `finish_welcome` | app | |
+| `set_start_with_windows(on)` | app, welcome | |
+| `take_break_now` | app, welcome | |
+| `finish_welcome` | welcome | |
 | `export_csv` | app | Opens the Windows save dialog; the app never picks a path itself |
 | `delete_history` | app | Asks for confirmation in the UI first |
 | `take_requested_page` | app | Which page the tray asked for |
 
-Pause and resume are in the tray menu only, so they need no command. Every window's commands are listed in its capability file (`capabilities/app.json` is shared by the app window and the Welcome window, `capabilities/reminder.json` covers the card).
+Pause and resume are in the tray menu only, so they need no command. Every window's commands are listed in its capability file (`capabilities/app.json` for the app window, `capabilities/welcome.json` for the Welcome, `capabilities/reminder.json` for the card). The Welcome can only read settings, switch Start with Windows, show a sample card and close itself; a test checks that neither it nor the card can reach history or change settings.
 
 ---
 
@@ -292,4 +296,4 @@ Each milestone ends with its checks passing and a commit.
 - The Day/Night choice (title-bar switch and Appearance setting) is saved in settings and shared with the reminder card (M6), so it survives closing the window.
 - Appearance defaults to Match Windows. The Day/Night switch in the window title bar is a quick override; Scheduled night defaults to 19:00 to 07:00.
 - Geist is the typeface (bundled, about 30 KB).
-- There is no sound by default; a soft chime is optional. It is made in the card with Web Audio (no sound file), plays once when a card appears, and may need a check on Windows, where WebView2 can hold back audio in a window nobody has clicked.
+- There is no sound by default; a soft chime is optional. It is a short two-note tone made in memory (no sound file shipped) and played by Windows (`PlaySound`) once when a card appears, so the web page's autoplay rules never silence it.

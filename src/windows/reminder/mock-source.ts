@@ -24,7 +24,6 @@ export function startMock(onState: (s: CardState) => void) {
       nextMinutes: done === 'snoozed' ? 5 : 20,
       snoozeMinutes: 5,
       night,
-      chime: false,
     });
 
   const onInput = () => (lastInput = performance.now());

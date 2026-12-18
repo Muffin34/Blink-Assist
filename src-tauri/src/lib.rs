@@ -1,5 +1,6 @@
 pub mod activity;
 mod app_window;
+mod chime;
 mod commands;
 mod engine;
 mod export;
@@ -96,15 +97,22 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
     // The saved settings arrive from the history thread once the file is open. They are
     // applied on the UI thread, after setup has finished managing the engine.
     let ready = app.clone();
-    let on_ready = move |s: settings::Settings| {
+    let on_ready = move |r: history::Ready| {
         let app = ready.clone();
         let _ = ready.run_on_main_thread(move || {
-            let first_run = !s.welcomed;
-            commands::apply_settings(&app, s, false);
-            if first_run {
+            if r.first_run {
+                // Saved as welcomed straight away, so the Welcome is shown once however
+                // its window is closed.
+                let settings = settings::Settings {
+                    welcomed: true,
+                    ..r.settings
+                };
+                commands::apply_settings(&app, settings, true);
                 // SPEC.md 4: Start with Windows is on unless the user turns it off.
                 tray::set_autostart(&app, true);
                 let _ = app_window::show_welcome(&app);
+            } else {
+                commands::apply_settings(&app, r.settings, false);
             }
         });
     };
@@ -117,4 +125,40 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
     Some(std::sync::Arc::new(history::History::open(
         path, on_ready, on_change,
     )))
+}
+
+#[cfg(test)]
+mod capability_tests {
+    /// Each window gets only the commands its page uses (SPEC.md 8): the card and the
+    /// Welcome can never reach history or change settings.
+    #[test]
+    fn windows_get_least_privilege() {
+        let read = |name: &str| -> serde_json::Value {
+            let path = format!("{}/capabilities/{name}", env!("CARGO_MANIFEST_DIR"));
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let perms = |v: &serde_json::Value| -> Vec<String> {
+            v["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap().to_string())
+                .collect()
+        };
+        let welcome = read("welcome.json");
+        let reminder = read("reminder.json");
+        assert_eq!(welcome["windows"], serde_json::json!(["welcome"]));
+        assert_eq!(read("app.json")["windows"], serde_json::json!(["app"]));
+        for p in perms(&welcome).iter().chain(perms(&reminder).iter()) {
+            for banned in [
+                "delete-history",
+                "export-csv",
+                "set-settings",
+                "restore-defaults",
+                "get-history",
+            ] {
+                assert!(!p.contains(banned), "{p}");
+            }
+        }
+    }
 }

@@ -110,6 +110,12 @@
         <li><svg aria-hidden="true" width="12" height="12"><circle class="dot taken" cx="6" cy="6" r="5" /></svg>Break taken</li>
         <li><svg aria-hidden="true" width="12" height="12"><circle class="dot snoozed" cx="6" cy="6" r="4.5" /></svg>Snoozed</li>
         <li><svg aria-hidden="true" width="12" height="12"><circle class="dot skipped" cx="6" cy="6" r="4.5" /></svg>Skipped</li>
+        {#if today.breaks.some((b) => b.outcome === 'missed')}
+          <li>
+            <svg aria-hidden="true" width="12" height="12"><circle class="dot missed" cx="6" cy="6" r="4.5" /></svg>Missed,
+            card ignored
+          </li>
+        {/if}
       </ul>
     </div>
 
@@ -223,6 +229,9 @@
   .dot.skipped,
   .dot.missed {
     stroke: var(--faint);
+  }
+  .dot.missed {
+    stroke-dasharray: 2 2;
   }
   .now {
     stroke: var(--accent);

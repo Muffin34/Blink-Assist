@@ -1,7 +1,7 @@
 //! The history database: one SQLite file on this PC (SPEC.md 6). Every query is
 //! parameterized (SPEC.md 8).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
@@ -18,6 +18,8 @@ pub const RETENTION_MS: u64 = 365 * 24 * 60 * 60 * 1000;
 
 pub struct Store {
     conn: Connection,
+    /// The file, so Delete can also remove copies set aside as damaged. None in memory.
+    path: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -93,6 +95,22 @@ fn set_aside(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Removes `blink.db.damaged-*` files next to `path`. Best effort: a file in use stays.
+fn remove_damaged_copies(path: &Path) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let prefix = format!("{}.damaged-", name.to_string_lossy());
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        if e.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 impl Store {
     /// Opens (or creates) the database at `path`. Only a file SQLite reports as not a
     /// database or as corrupt is set aside (renamed to `blink.db.damaged-<time>`, with its
@@ -111,7 +129,9 @@ impl Store {
             }
             Err(Check::Failed(e)) => return Err(e),
         };
-        Self::setup(conn)
+        let mut store = Self::setup(conn)?;
+        store.path = Some(path.to_path_buf());
+        Ok(store)
     }
 
     fn check(path: &Path) -> Result<Connection, Check> {
@@ -135,7 +155,9 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        let mut store = Self { conn };
+        // Deleted rows are overwritten with zeros, not just marked free.
+        conn.pragma_update(None, "secure_delete", "ON")?;
+        let mut store = Self { conn, path: None };
         store.migrate()?;
         Ok(store)
     }
@@ -274,14 +296,20 @@ impl Store {
 
     /// Deletes every break and stretch of screen time, then rewrites the file so the
     /// deleted rows are gone from the disk too, not just marked free. Settings stay.
+    /// Copies of the file once set aside as damaged hold old history too, so they go.
     pub fn delete_history(&mut self) -> Result<(), rusqlite::Error> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM breaks", [])?;
         tx.execute("DELETE FROM active_spans", [])?;
         tx.commit()?;
+        // In WAL mode VACUUM writes the rebuilt file into the journal, so fold the journal
+        // into the main file afterwards, and empty it.
+        self.conn.execute_batch("VACUUM")?;
         self.conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        self.conn.execute_batch("VACUUM")?;
+        if let Some(path) = &self.path {
+            remove_damaged_copies(path);
+        }
         Ok(())
     }
 
@@ -580,6 +608,43 @@ mod tests {
         assert!(s.all_breaks().unwrap().is_empty());
         assert!(s.spans_between(0, u64::MAX / 2).unwrap().is_empty());
         assert_eq!(s.setting("app").unwrap().as_deref(), Some("{}"));
+    }
+
+    #[test]
+    fn deleted_history_is_gone_from_the_files_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("blink.db");
+        std::fs::write(dir.path().join("blink.db.damaged-1"), b"old").unwrap();
+        std::fs::write(dir.path().join("blink.db.damaged-1-wal"), b"old").unwrap();
+        std::fs::write(dir.path().join("other.txt"), b"keep").unwrap();
+        let mut s = Store::open(&path).unwrap();
+        // A value easy to find in the raw bytes: 0x0123456789ABCDEF, little and big endian.
+        let marker: i64 = 0x0123_4567_89AB_CDEF;
+        for i in 0..500 {
+            s.insert_break(&BreakRow {
+                held_ms: marker as u64,
+                ..row(1_000 + i, BreakOutcome::Taken)
+            })
+            .unwrap();
+        }
+        s.checkpoint().unwrap();
+        s.delete_history().unwrap();
+        let be = marker.to_be_bytes();
+        for name in ["blink.db", "blink.db-wal"] {
+            let bytes = std::fs::read(dir.path().join(name)).unwrap_or_default();
+            assert!(
+                !bytes.windows(8).any(|w| w == be),
+                "{name} still holds a row"
+            );
+        }
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert!(!names.iter().any(|n| n.contains("damaged")), "{names:?}");
+        assert!(names.contains(&"other.txt".to_string()));
     }
 
     #[test]

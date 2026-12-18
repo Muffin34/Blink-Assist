@@ -8,9 +8,10 @@ import type { BreakOutcome, DaySummary, Settings, SettingsView, TimelineBreak, T
 
 const fresh = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
 
-// Shares of breaks taken over the last 35 days (null: no screen time), today last.
+// Shares of breaks taken over the last 35 days (null: no screen time, -1: a short session
+// with no break due), today last.
 const SHARES: (number | null)[] = [
-  82, 76, 91, 68, 85, null, 40, 79, 88, 72, 94, 81, 55, null, 77, 46, 83, 90, 74, null, null, 86, 80, 69, 92, 78,
+  82, 76, 91, 68, 85, null, -1, 79, 88, 72, 94, 81, 55, null, 77, 46, 83, 90, 74, null, null, 86, 80, 69, 92, 78,
   60, 35, 84, 85, 90, 81, 79, 88, 81,
 ];
 
@@ -37,7 +38,7 @@ function todayData(): TodaySummary {
     [650, 750],
     [810, 970],
   ];
-  const odd: Record<number, BreakOutcome> = { 3: 'skipped', 7: 'snoozed', 11: 'skipped' };
+  const odd: Record<number, BreakOutcome> = { 3: 'skipped', 7: 'snoozed', 11: 'missed' };
   const breaks: TimelineBreak[] = [];
   let i = 0;
   for (const [a, b] of spans) {
@@ -64,6 +65,8 @@ function historyData(days: number): DaySummary[] {
   return shares.map((v) =>
     empty || v == null
       ? { taken: 0, due: 0, screenMinutes: 0 }
+      : v < 0
+      ? { taken: 0, due: 0, screenMinutes: 12 }
       : { taken: Math.round((v / 100) * 16), due: 16, screenMinutes: 300 + ((v * 7) % 90) },
   );
 }

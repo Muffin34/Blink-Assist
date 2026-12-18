@@ -3,13 +3,13 @@
     deleteHistory,
     exportCsv,
     LIMITS,
-    restoreDefaults,
     setStartWithWindows,
     type Appearance,
     type Retention,
     type Settings,
   } from '../../../lib/api';
-  import { app, save } from '../store.svelte';
+  import { tick } from 'svelte';
+  import { app, restore, save } from '../store.svelte';
 
   type NumKey = keyof typeof LIMITS;
   type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'chime';
@@ -36,11 +36,27 @@
     void commit(key, { [key]: v });
   }
 
+  /** Puts focus back on the control that opened a confirmation, once it is shown again. */
+  const refocus = (id: string) => void tick().then(() => document.getElementById(id)?.focus());
+
+  /** Both night-hours inputs share one message, kept under nightStart. */
+  function setNight(key: 'nightStart' | 'nightEnd', value: string) {
+    if (!s) return;
+    const next = { nightStart: s.nightStart, nightEnd: s.nightEnd, [key]: value };
+    if (!/^\d\d:\d\d$/.test(value)) {
+      errors = { ...errors, nightStart: 'Enter a time, like 19:00.' };
+    } else if (next.nightStart === next.nightEnd) {
+      errors = { ...errors, nightStart: 'Night needs different start and end times.' };
+    } else {
+      void save({ [key]: value }).then((err) => (errors = { ...errors, nightStart: err ?? undefined }));
+    }
+  }
+
   const toggle = (key: BoolKey) => s && void commit(key, { [key]: !s[key] });
 
   async function defaults() {
     try {
-      app.settings = await restoreDefaults();
+      await restore();
       errors = {};
       note = { ...note, defaults: 'Back to 20-20-20.' };
     } catch {
@@ -76,6 +92,7 @@
       await deleteHistory();
       note = { ...note, delete: 'All history is deleted.' };
       confirming = false;
+      refocus('delete-btn');
     } catch (e) {
       note = { ...note, delete: typeof e === 'string' ? e : "History couldn't be deleted. Try again." };
     } finally {
@@ -89,6 +106,29 @@
     { id: 'night', label: 'Night' },
     { id: 'scheduled', label: 'Scheduled' },
   ];
+  // Longest first; picking a shorter one deletes the older days, so it asks first.
+  const keepRank: Record<Retention, number> = { forever: 2, '1y': 1, '90d': 0 };
+  let shorter = $state<Retention | null>(null);
+
+  function pickRetention(select: HTMLSelectElement) {
+    const next = select.value as Retention;
+    if (!s) return;
+    if (keepRank[next] < keepRank[s.retention]) {
+      shorter = next;
+      select.value = s.retention; // stays as it was until confirmed
+    } else {
+      shorter = null;
+      void commit('retention', { retention: next });
+    }
+  }
+
+  async function confirmShorter() {
+    if (!shorter) return;
+    const next = shorter;
+    shorter = null;
+    await commit('retention', { retention: next });
+  }
+
   const retentions: { id: Retention; label: string }[] = [
     { id: '1y', label: '1 year' },
     { id: '90d', label: '90 days' },
@@ -124,12 +164,21 @@
 {/snippet}
 
 {#snippet toggleRow(checked: boolean, label: string, onclick: () => void, hint?: string)}
+  {@const hintId = hint ? `hint-${label.replace(/\W+/g, '-')}` : undefined}
   <div class="row">
     <span class="label">
       {label}
-      {#if hint}<small>{hint}</small>{/if}
+      {#if hint}<small id={hintId}>{hint}</small>{/if}
     </span>
-    <button type="button" class="switch" role="switch" aria-checked={checked} aria-label={label} {onclick}>
+    <button
+      type="button"
+      class="switch"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-describedby={hintId}
+      {onclick}
+    >
       <span class="knob"></span>
     </button>
   </div>
@@ -180,18 +229,22 @@
                 type="time"
                 aria-label="Night starts"
                 value={s.nightStart}
-                onchange={(e) => e.currentTarget.value && commit('nightStart', { nightStart: e.currentTarget.value })}
+                aria-invalid={errors.nightStart ? 'true' : undefined}
+                aria-describedby={errors.nightStart ? 'night-err' : undefined}
+                onchange={(e) => setNight('nightStart', e.currentTarget.value)}
               />
               <span class="unit">to</span>
               <input
                 type="time"
                 aria-label="Night ends"
                 value={s.nightEnd}
-                onchange={(e) => e.currentTarget.value && commit('nightEnd', { nightEnd: e.currentTarget.value })}
+                aria-invalid={errors.nightStart ? 'true' : undefined}
+                aria-describedby={errors.nightStart ? 'night-err' : undefined}
+                onchange={(e) => setNight('nightEnd', e.currentTarget.value)}
               />
             </div>
           </div>
-          {#if errors.nightStart || errors.nightEnd}<p class="error">{errors.nightStart ?? errors.nightEnd}</p>{/if}
+          {#if errors.nightStart}<p class="error" id="night-err">{errors.nightStart}</p>{/if}
         {/if}
         {@render toggleRow(s.chime, 'Soft chime', () => toggle('chime'), 'Plays once when a reminder appears')}
 
@@ -205,11 +258,28 @@
           <select
             id="retention"
             value={s.retention}
-            onchange={(e) => commit('retention', { retention: e.currentTarget.value as Retention })}
+            onchange={(e) => pickRetention(e.currentTarget)}
           >
             {#each retentions as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
           </select>
         </div>
+        {#if shorter}
+          <div class="confirm" role="alertdialog" aria-labelledby="shorter-t">
+            <p id="shorter-t">
+              History older than {shorter === '90d' ? '90 days' : 'a year'} will be deleted now. This can't be undone.
+            </p>
+            <div class="confirm-actions">
+              <button type="button" class="btn danger solid" onclick={confirmShorter}>
+                Keep {shorter === '90d' ? '90 days' : '1 year'}
+              </button>
+              <!-- Focus starts on the safe choice. -->
+              <!-- svelte-ignore a11y_autofocus -->
+              <button type="button" class="btn" autofocus onclick={() => ((shorter = null), refocus('retention'))}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        {/if}
         <div class="row">
           <span class="label">Save a copy as CSV</span>
           <button type="button" class="btn" onclick={exportFile} disabled={busy}>Export</button>
@@ -218,7 +288,12 @@
         <div class="row">
           <span class="label">Delete all history</span>
           {#if !confirming}
-            <button type="button" class="btn danger" onclick={() => ((confirming = true), (note = { ...note, delete: '' }))}>
+            <button
+              type="button"
+              id="delete-btn"
+              class="btn danger"
+              onclick={() => ((confirming = true), (note = { ...note, delete: '' }))}
+            >
               Delete
             </button>
           {/if}
@@ -228,7 +303,10 @@
             <p id="confirm-t">Every break and screen-time record on this PC will be removed. This can't be undone.</p>
             <div class="confirm-actions">
               <button type="button" class="btn danger solid" onclick={erase} disabled={busy}>Delete everything</button>
-              <button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button>
+              <!-- svelte-ignore a11y_autofocus -->
+              <button type="button" class="btn" autofocus onclick={() => ((confirming = false), refocus('delete-btn'))}>
+                Cancel
+              </button>
             </div>
           </div>
         {/if}

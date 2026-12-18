@@ -1,5 +1,5 @@
 import './reminder.css';
-import { render, startsCard, themeFor, type CardState } from './card';
+import { render, themeFor, type CardState } from './card';
 import { isTauri } from '../../lib/platform';
 
 // Day or Night comes with each state from the Appearance setting; "Match Windows" sends null.
@@ -12,11 +12,9 @@ media.addEventListener('change', applyTheme);
 
 const show = (s: CardState | null) => {
   if (!s) return;
-  const prev = last;
   last = s;
   applyTheme();
   render(s);
-  if (s.chime && startsCard(prev, s)) void import('./chime').then((m) => m.playChime());
 };
 
 async function connect(): Promise<{ snooze(): void; skip(): void }> {

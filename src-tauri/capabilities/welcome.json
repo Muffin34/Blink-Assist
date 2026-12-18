@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "welcome-window",
+  "description": "The first-run Welcome: read settings, switch Start with Windows, show a sample reminder, close or drag itself. It cannot change other settings or touch history.",
+  "windows": [
+    "welcome"
+  ],
+  "permissions": [
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-settings",
+    "allow-set-start-with-windows",
+    "allow-finish-welcome",
+    "allow-take-break-now"
+  ]
+}

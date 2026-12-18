@@ -103,6 +103,50 @@ pub fn local_ms_since_midnight() -> u64 {
     ms % (24 * 60 * MIN)
 }
 
+/// How far local time is ahead of UTC at the instant `utc_ms` (milliseconds; negative to
+/// the west), with that date's daylight-saving rule. Used to find past local midnights.
+#[cfg(windows)]
+pub fn local_offset_ms(utc_ms: u64) -> i64 {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{
+        FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+    };
+    // FILETIME counts 100 ns ticks since 1601; Unix time starts 11 644 473 600 s later.
+    const EPOCH_DIFF_MS: u64 = 11_644_473_600_000;
+    let to_ft = |ms: u64| {
+        let t = (ms + EPOCH_DIFF_MS) * 10_000;
+        FILETIME {
+            dwLowDateTime: t as u32,
+            dwHighDateTime: (t >> 32) as u32,
+        }
+    };
+    let ft = to_ft(utc_ms);
+    // SAFETY: each call reads and writes only the stack values passed to it; on any
+    // failure the offset falls back to zero (UTC).
+    unsafe {
+        let mut utc: SYSTEMTIME = std::mem::zeroed();
+        let mut local: SYSTEMTIME = std::mem::zeroed();
+        let mut local_ft: FILETIME = std::mem::zeroed();
+        if FileTimeToSystemTime(&ft, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
+            || SystemTimeToFileTime(&local, &mut local_ft) == 0
+        {
+            return 0;
+        }
+        let local_ticks =
+            (u64::from(local_ft.dwHighDateTime) << 32) | u64::from(local_ft.dwLowDateTime);
+        let local_ms = (local_ticks / 10_000) as i64 - EPOCH_DIFF_MS as i64;
+        // Whole minutes; SYSTEMTIME drops nothing finer than milliseconds anyway.
+        (local_ms - utc_ms as i64) / 60_000 * 60_000
+    }
+}
+
+/// Outside Windows (development only) UTC is close enough.
+#[cfg(not(windows))]
+pub fn local_offset_ms(_utc_ms: u64) -> i64 {
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -51,7 +51,6 @@ pub(crate) fn perf_log() -> bool {
     *ON.get_or_init(|| std::env::var_os("BLINK_PERF").is_some())
 }
 
-mod chime;
 mod commands;
 mod engine;
 mod export;
@@ -60,6 +59,7 @@ mod recorder;
 mod reminder;
 pub mod scheduler;
 mod settings;
+mod sounds;
 mod stats;
 mod status;
 mod store;

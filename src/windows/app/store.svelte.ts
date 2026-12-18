@@ -29,7 +29,7 @@ export function followSettings(): () => void {
 }
 
 // Saves run one at a time, each built on the settings the one before it left, so two quick
-// changes (the chime switch, then Night in the title bar) never undo each other.
+// changes (the sounds switch, then Night in the title bar) never undo each other.
 let queue: Promise<unknown> = Promise.resolve();
 
 function enqueue<T>(job: () => Promise<T>): Promise<T> {

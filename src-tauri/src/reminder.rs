@@ -20,6 +20,7 @@ use tauri::{
 use crate::engine::{Engine, Update};
 use crate::scheduler::{Config, Event, Outcome, State as SchedState, MIN};
 use crate::settings::SettingsState;
+use crate::sounds::Cue;
 use crate::status;
 
 /// Card windows are labelled "reminder-1", "reminder-2"... (see `Card::label`).
@@ -143,6 +144,36 @@ struct Card {
     /// to be destroyed.
     label: Option<String>,
     windows_made: u64,
+    /// When the current card appeared, and whether its countdown has started: the
+    /// "look away" cue plays once, when you stop typing, if that comes after the card.
+    shown_at: u64,
+    counting: bool,
+}
+
+/// The countdown starting this soon after the card appeared is covered by the card's own
+/// sound: a second cue would cut it off.
+const LOOK_AWAY_CUE_AFTER_MS: u64 = 1_500;
+
+/// The sound for a card's ending: a done break says "look back", a choice you made gets a
+/// soft click, and a card that just goes (missed, fullscreen, paused) stays silent.
+pub fn ending_cue(outcome: Outcome) -> Option<Cue> {
+    match outcome {
+        Outcome::Taken => Some(Cue::LookBack),
+        Outcome::Snoozed | Outcome::Skipped => Some(Cue::Dismiss),
+        Outcome::Missed | Outcome::Interrupted => None,
+    }
+}
+
+/// Whether the countdown's first step, `since_shown` ms after the card appeared, gets the
+/// "look away" cue.
+pub fn look_away_cue(since_shown: u64) -> bool {
+    since_shown >= LOOK_AWAY_CUE_AFTER_MS
+}
+
+fn sound(app: &AppHandle, cue: Cue) {
+    if app.state::<SettingsState>().get().sounds {
+        crate::sounds::play(cue);
+    }
 }
 
 pub fn apply(app: &AppHandle, u: Update) {
@@ -163,12 +194,15 @@ pub fn apply(app: &AppHandle, u: Update) {
                 let ms = crate::activity::now_ms().saturating_sub(u.now_ms);
                 eprintln!("perf card_shown_ms={ms} prepared={prepared}");
             }
-            if app.state::<SettingsState>().get().chime {
-                crate::chime::play();
-            }
+            card.shown_at = crate::activity::now_ms();
+            card.counting = false;
+            sound(app, Cue::Appear);
         }
         Some(Event::Hide(outcome)) => {
             card.generation += 1;
+            if let Some(cue) = ending_cue(outcome) {
+                sound(app, cue);
+            }
             match finished(outcome, &u.config) {
                 Some(pill) => {
                     card.done = Some(pill);
@@ -188,6 +222,12 @@ pub fn apply(app: &AppHandle, u: Update) {
         }
         None => {
             if let Some(running) = running(&u) {
+                if !card.counting && running.remaining_ms < running.break_ms {
+                    card.counting = true;
+                    if look_away_cue(crate::activity::now_ms().saturating_sub(card.shown_at)) {
+                        sound(app, Cue::LookAway);
+                    }
+                }
                 send(app, &card, Some(running));
             } else if card.done.is_none() {
                 if near_due(&u) {
@@ -367,6 +407,19 @@ pub async fn reminder_state(
 mod tests {
     use super::*;
     use crate::scheduler::SEC;
+
+    #[test]
+    fn each_moment_has_its_sound() {
+        assert_eq!(ending_cue(Outcome::Taken), Some(Cue::LookBack));
+        assert_eq!(ending_cue(Outcome::Snoozed), Some(Cue::Dismiss));
+        assert_eq!(ending_cue(Outcome::Skipped), Some(Cue::Dismiss));
+        // A card you ignored, or one hidden by fullscreen or a pause, goes quietly.
+        assert_eq!(ending_cue(Outcome::Missed), None);
+        assert_eq!(ending_cue(Outcome::Interrupted), None);
+        // The countdown starting with the card is covered by the card's own sound.
+        assert!(!look_away_cue(250));
+        assert!(look_away_cue(4_000));
+    }
 
     fn update(state: SchedState, active_ms: u64, now_ms: u64) -> Update {
         Update {

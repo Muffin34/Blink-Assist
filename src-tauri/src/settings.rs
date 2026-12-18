@@ -51,7 +51,9 @@ pub struct Settings {
     /// "HH:MM", 24-hour.
     pub night_start: String,
     pub night_end: String,
-    pub chime: bool,
+    /// Sound cues when a card appears, when to look away and when to look back. A new
+    /// key (it was an optional "chime", off): saved settings from before get the sounds.
+    pub sounds: bool,
     pub retention: Retention,
     /// The first-run Welcome window has been seen.
     pub welcomed: bool,
@@ -69,7 +71,7 @@ impl Default for Settings {
             appearance: Appearance::System,
             night_start: "19:00".into(),
             night_end: "07:00".into(),
-            chime: false,
+            sounds: true,
             retention: Retention::Year,
             welcomed: false,
         }
@@ -181,7 +183,7 @@ impl Settings {
                 .unwrap_or(d.appearance),
             night_start: time("nightStart", &d.night_start),
             night_end: time("nightEnd", &d.night_end),
-            chime: flag("chime", d.chime),
+            sounds: flag("sounds", d.sounds),
             retention: field("retention")
                 .and_then(|x| serde_json::from_value(x).ok())
                 .unwrap_or(d.retention),
@@ -300,13 +302,15 @@ mod tests {
     #[test]
     fn damaged_saved_values_fall_back_field_by_field() {
         let s = Settings::from_json(
-            r#"{"intervalMin":30,"breakSec":99999,"appearance":"purple","nightStart":"x","chime":true}"#,
+            r#"{"intervalMin":30,"breakSec":99999,"appearance":"purple","nightStart":"x","sounds":false}"#,
         );
         assert_eq!(s.interval_min, 30);
         assert_eq!(s.break_sec, 20);
         assert_eq!(s.appearance, Appearance::System);
         assert_eq!(s.night_start, "19:00");
-        assert!(s.chime);
+        assert!(!s.sounds);
+        // The old optional chime's switch is not the sounds' switch.
+        assert!(Settings::from_json(r#"{"chime":false}"#).sounds);
         assert_eq!(Settings::from_json("not json"), Settings::default());
     }
 

@@ -44,7 +44,7 @@ export interface Settings {
   /** "HH:MM", 24-hour. */
   nightStart: string;
   nightEnd: string;
-  chime: boolean;
+  sounds: boolean;
   retention: Retention;
   welcomed: boolean;
 }
@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   nightStart: '19:00',
   nightEnd: '07:00',
-  chime: false,
+  sounds: true,
   retention: '1y',
   welcomed: false,
 };

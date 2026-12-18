@@ -717,7 +717,7 @@ mod tests {
 
         let s = Store::open_in_memory().unwrap();
         let saved = Settings {
-            chime: true,
+            sounds: false,
             ..Settings::default()
         };
         s.set_setting(SETTINGS_KEY, &saved.to_json()).unwrap();

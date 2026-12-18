@@ -4,10 +4,10 @@ import { app, loadSettings, save } from './store.svelte';
 describe('settings store', () => {
   it('keeps both of two quick changes', async () => {
     await loadSettings();
-    const a = save({ chime: true });
+    const a = save({ sounds: false });
     const b = save({ appearance: 'night' });
     expect(await Promise.all([a, b])).toEqual([null, null]);
-    expect(app.settings?.chime).toBe(true);
+    expect(app.settings?.sounds).toBe(false);
     expect(app.settings?.appearance).toBe('night');
   });
 

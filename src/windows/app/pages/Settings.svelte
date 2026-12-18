@@ -12,7 +12,7 @@
   import { app, restore, save } from '../store.svelte';
 
   type NumKey = keyof typeof LIMITS;
-  type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'chime';
+  type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'sounds';
 
   let errors = $state<Partial<Record<keyof Settings | 'general', string>>>({});
   let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup', string>>>({});
@@ -246,7 +246,7 @@
           </div>
           {#if errors.nightStart}<p class="error" id="night-err">{errors.nightStart}</p>{/if}
         {/if}
-        {@render toggleRow(s.chime, 'Soft chime', () => toggle('chime'), 'Plays once when a reminder appears')}
+        {@render toggleRow(s.sounds, 'Sounds', () => toggle('sounds'), 'A soft cue when it is time to look away, and when to look back')}
 
         <h2>General</h2>
         {@render toggleRow(app.startWithWindows, 'Start with Windows', startup)}

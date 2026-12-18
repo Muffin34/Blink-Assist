@@ -10,6 +10,9 @@ export function startMock(onState: (s: CardState) => void) {
   let lastInput = -Infinity;
   let done: Outcome | null = null;
   let last = performance.now();
+  // ?theme=night or ?theme=day stands in for the Appearance setting.
+  const theme = new URLSearchParams(location.search).get('theme');
+  const night = theme === 'night' ? true : theme === 'day' ? false : null;
 
   const emit = (paused = false) =>
     onState({
@@ -19,6 +22,9 @@ export function startMock(onState: (s: CardState) => void) {
       paused,
       outcome: done,
       nextMinutes: done === 'snoozed' ? 5 : 20,
+      snoozeMinutes: 5,
+      night,
+      chime: false,
     });
 
   const onInput = () => (lastInput = performance.now());

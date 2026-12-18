@@ -1,0 +1,124 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const APP = '/src/windows/app/index.html';
+
+// The app's Content-Security-Policy blocks style attributes, so none may appear.
+async function noStyleAttributes(page: Page) {
+  expect(await page.evaluate(() => document.querySelectorAll('[style]').length)).toBe(0);
+}
+
+test('Today shows the timeline, totals and this week', async ({ page }) => {
+  await page.goto(APP);
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByText('Next break in')).toContainText('8 min');
+  await expect(page.getByRole('img', { name: /breaks taken/ })).toBeVisible();
+  await expect(page.getByText('breaks taken', { exact: true })).toBeVisible();
+  await expect(page.getByText('streak of good days')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
+  await noStyleAttributes(page);
+});
+
+test('History shows five weeks and saves a CSV', async ({ page }) => {
+  await page.goto(`${APP}#history`);
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /%/ }).first()).toBeVisible();
+  expect(await page.locator('.cell').count()).toBe(35);
+  await expect(page.locator('.cell.today')).toHaveCount(1);
+  await expect(page.getByText('breaks taken, on average')).toBeVisible();
+  await page.getByRole('button', { name: 'Save as CSV' }).click();
+  await expect(page.getByText('Saved as blink-assist-history.csv.')).toBeVisible();
+  await noStyleAttributes(page);
+});
+
+test('the side bar switches pages', async ({ page }) => {
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+});
+
+test('Settings refuses out-of-range numbers and saves good ones', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  const interval = page.getByLabel('Remind me after');
+  await interval.fill('200');
+  await interval.press('Tab');
+  await expect(page.getByText('Choose a whole number from 5 to 120.')).toBeVisible();
+  await expect(interval).toHaveAttribute('aria-invalid', 'true');
+
+  await interval.fill('25');
+  await interval.press('Tab');
+  await expect(page.getByText('Choose a whole number from 5 to 120.')).toBeHidden();
+  await expect(page.getByText('Starts the 25 minutes over')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Restore 20-20-20 defaults' }).click();
+  await expect(page.getByText('Back to 20-20-20.')).toBeVisible();
+  await expect(interval).toHaveValue('20');
+  await noStyleAttributes(page);
+});
+
+test('switches flip and the Appearance choice drives Day and Night', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  const chime = page.getByRole('switch', { name: 'Soft chime' });
+  await expect(chime).toHaveAttribute('aria-checked', 'false');
+  await chime.click();
+  await expect(chime).toHaveAttribute('aria-checked', 'true');
+
+  await page.getByLabel('Appearance').selectOption('night');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  // The title-bar switch is the same setting.
+  await page.getByRole('button', { name: 'Day', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day');
+  await expect(page.getByLabel('Appearance')).toHaveValue('day');
+
+  await page.getByLabel('Appearance').selectOption('scheduled');
+  await expect(page.getByLabel('Night starts')).toHaveValue('19:00');
+  await expect(page.getByLabel('Night ends')).toHaveValue('07:00');
+});
+
+test('Match Windows follows the system setting', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(APP);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+});
+
+test('deleting history asks first, then empties every page', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText("This can't be undone.");
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.getByText('All history is deleted.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByText(/No breaks yet today/)).toBeVisible();
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByText(/Nothing here yet/)).toBeVisible();
+});
+
+test('a first run shows empty states, not made-up numbers', async ({ page }) => {
+  await page.goto(`${APP}?fresh`);
+  await expect(page.getByText(/No breaks yet today/)).toBeVisible();
+  await expect(page.getByText('breaks taken', { exact: true })).toBeHidden();
+});
+
+test('the Welcome window explains the app and can show a reminder', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 500 });
+  await page.goto(`${APP}?fresh#welcome`);
+  await expect(page.getByRole('heading', { name: 'Blink Assist is running' })).toBeVisible();
+  await expect(page.getByText('After every 20 minutes at the screen')).toBeVisible();
+  const startup = page.getByRole('switch', { name: 'Start with Windows' });
+  await expect(startup).toHaveAttribute('aria-checked', 'true');
+  await startup.click();
+  await expect(startup).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('button', { name: 'Show me a reminder' }).click();
+  await expect(page.getByText('A reminder is on its way')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Got it' })).toBeEnabled();
+  // Only the Welcome is shown: no side bar.
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await noStyleAttributes(page);
+});

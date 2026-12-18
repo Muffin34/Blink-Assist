@@ -1,18 +1,57 @@
 <script lang="ts">
-  import { getToday, type TodaySummary } from '../../../lib/api';
+  import { getHistory, getToday, type DaySummary, type TodaySummary } from '../../../lib/api';
   import { formatDuration } from '../../../lib/format';
+  import { thisWeek } from '../../../lib/days';
+  import { hourLabel, timelineRange } from '../../../lib/timeline';
+  import { app } from '../store.svelte';
 
   let today = $state<TodaySummary | null>(null);
+  let week = $state<DaySummary[] | null>(null);
   let failed = $state(false);
+  let now = $state(new Date());
+  let width = $state(0);
+  let weekWidth = $state(0);
 
-  $effect(() => {
-    getToday().then(
-      (t) => (today = t),
+  const load = () => {
+    now = new Date();
+    Promise.all([getToday(), getHistory(7)]).then(
+      ([t, w]) => {
+        today = t;
+        week = w;
+        failed = false;
+      },
       () => (failed = true),
     );
+  };
+
+  // Fresh numbers every half minute while the window is open; nothing runs once it closes.
+  $effect(() => {
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
   });
 
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const date = $derived(now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const nowMin = $derived(now.getHours() * 60 + now.getMinutes());
+
+  // Timeline geometry, in pixels.
+  const PAD = 14;
+  const TRACK_Y = 44;
+  const TRACK_H = 24;
+  const range = $derived(today ? timelineRange(today.spans, today.breaks, nowMin) : { from: 480, to: 1080, step: 60 });
+  const x = (m: number) => PAD + ((m - range.from) / (range.to - range.from)) * Math.max(0, width - 2 * PAD);
+  const hours = $derived.by(() => {
+    const out: number[] = [];
+    for (let m = range.from; m <= range.to; m += range.step) out.push(m);
+    return out;
+  });
+
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const todayIndex = $derived((now.getDay() + 6) % 7);
+  const shares = $derived(week ? thisWeek(week, now) : []);
+  const BAR_H = 96;
+  const colW = $derived(weekWidth / 7);
+  const barW = $derived(Math.min(36, Math.max(10, colW * 0.5)));
 </script>
 
 <section aria-labelledby="today-h">
@@ -28,14 +67,88 @@
 
   {#if failed}
     <p class="empty">Today's numbers couldn't be loaded. Close this window and open it again from the tray.</p>
-  {:else if today && today.breaksDue === 0}
-    <p class="empty">No breaks yet today. After 20 minutes at the screen, your first reminder appears and shows up here.</p>
   {:else if today}
-    <dl class="stats">
-      <div><dt>breaks taken</dt><dd>{today.breaksTaken} of {today.breaksDue}</dd></div>
-      <div><dt>screen time</dt><dd>{formatDuration(today.screenMinutes)}</dd></div>
-      <div><dt>longest stretch without a break</dt><dd>{formatDuration(today.longestStretchMinutes)}</dd></div>
-    </dl>
+    <div class="timeline" bind:clientWidth={width}>
+      {#if width > 0}
+        <svg
+          width={width}
+          height="112"
+          viewBox="0 0 {width} 112"
+          role="img"
+          aria-label="Screen time and breaks today: {today.breaksTaken} of {today.breaksDue} breaks taken"
+        >
+          <rect class="track" x={PAD} y={TRACK_Y} width={Math.max(0, width - 2 * PAD)} height={TRACK_H} rx={TRACK_H / 2} />
+          {#each today.spans as [a, b], i (i)}
+            <rect
+              class="seg"
+              x={x(a)}
+              y={TRACK_Y}
+              width={Math.max(TRACK_H / 2, x(b) - x(a))}
+              height={TRACK_H}
+              rx={TRACK_H / 2}
+            />
+          {/each}
+          {#each today.breaks as b, i (i)}
+            <circle
+              class="dot {b.outcome}"
+              cx={x(b.minute)}
+              cy={TRACK_Y + TRACK_H / 2}
+              r={b.outcome === 'taken' ? 6.5 : 5.5}
+            />
+          {/each}
+          {#if nowMin >= range.from && nowMin <= range.to}
+            <line class="now" x1={x(nowMin)} x2={x(nowMin)} y1={TRACK_Y - 12} y2={TRACK_Y + TRACK_H + 8} />
+            <text class="now-label" x={x(nowMin)} y={TRACK_Y - 18} text-anchor="middle">Now</text>
+          {/if}
+          {#each hours as h (h)}
+            <text class="hour" x={x(h)} y="104" text-anchor="middle">{hourLabel(h)}</text>
+          {/each}
+        </svg>
+      {/if}
+      <ul class="legend" aria-label="Legend">
+        <li><svg aria-hidden="true" width="12" height="12"><rect class="seg" width="12" height="12" rx="3" /></svg>Screen time</li>
+        <li><svg aria-hidden="true" width="12" height="12"><circle class="dot taken" cx="6" cy="6" r="5" /></svg>Break taken</li>
+        <li><svg aria-hidden="true" width="12" height="12"><circle class="dot snoozed" cx="6" cy="6" r="4.5" /></svg>Snoozed</li>
+        <li><svg aria-hidden="true" width="12" height="12"><circle class="dot skipped" cx="6" cy="6" r="4.5" /></svg>Skipped</li>
+      </ul>
+    </div>
+
+    {#if today.breaksDue === 0}
+      <p class="empty">
+        No breaks yet today. After {app.settings?.intervalMin ?? 20} minutes at the screen, your first reminder appears
+        and shows up here.
+      </p>
+    {:else}
+      <dl class="stats">
+        <div><dt>breaks taken</dt><dd>{today.breaksTaken} of {today.breaksDue}</dd></div>
+        <div><dt>screen time</dt><dd>{formatDuration(today.screenMinutes)}</dd></div>
+        <div><dt>longest stretch without a break</dt><dd>{formatDuration(today.longestStretchMinutes)}</dd></div>
+        <div>
+          <dt>streak of good days</dt>
+          <dd>{today.streakDays} {today.streakDays === 1 ? 'day' : 'days'}</dd>
+        </div>
+      </dl>
+    {/if}
+
+    <h2 id="week-h">This week</h2>
+    <p class="note">Share of reminders you took each day. Above three in four is a good day for your eyes.</p>
+    <div class="week" bind:clientWidth={weekWidth}>
+      {#if weekWidth > 0}
+        <svg width={weekWidth} height={BAR_H + 44} viewBox="0 0 {weekWidth} {BAR_H + 44}" role="img" aria-labelledby="week-h">
+          {#each days as d, i (d)}
+            {@const s = shares[i] ?? null}
+            {@const cx = colW * i + colW / 2}
+            {@const h = s == null ? 0 : Math.max(4, (s / 100) * BAR_H)}
+            <rect class="bar-bg" x={cx - barW / 2} y="18" width={barW} height={BAR_H} rx="6" />
+            {#if s != null}
+              <rect class="bar" class:today={i === todayIndex} x={cx - barW / 2} y={18 + BAR_H - h} width={barW} height={h} rx="6" />
+            {/if}
+            <text class="pct" x={cx} y="12" text-anchor="middle">{s == null ? (i > todayIndex ? '' : '–') : `${s}%`}</text>
+            <text class="day" class:today={i === todayIndex} x={cx} y={BAR_H + 38} text-anchor="middle">{d}</text>
+          {/each}
+        </svg>
+      {/if}
+    </div>
   {/if}
 </section>
 
@@ -52,39 +165,115 @@
     font-weight: 600;
     letter-spacing: -0.02em;
   }
+  h2 {
+    margin: 40px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
   .sub,
-  .next {
+  .next,
+  .note {
     margin: 4px 0 0;
     font-size: 14px;
     color: var(--muted);
+  }
+  .note {
+    font-size: 13px;
+    max-width: 60ch;
   }
   .next strong {
     color: var(--ink);
     font-weight: 600;
   }
   .empty {
-    margin: 32px 0 0;
+    margin: 24px 0 0;
     max-width: 60ch;
     font-size: 14px;
     line-height: 1.5;
     color: var(--muted);
   }
+  .timeline {
+    margin-top: 28px;
+  }
+  .timeline svg,
+  .week svg {
+    display: block;
+    overflow: visible;
+  }
+  .track {
+    fill: var(--track);
+  }
+  .seg {
+    fill: var(--seg);
+  }
+  .dot.taken {
+    fill: var(--sun);
+    stroke: var(--win);
+    stroke-width: 2;
+  }
+  .dot.snoozed,
+  .dot.skipped,
+  .dot.missed {
+    fill: var(--win);
+    stroke-width: 2;
+  }
+  .dot.snoozed {
+    stroke: var(--accent);
+  }
+  .dot.skipped,
+  .dot.missed {
+    stroke: var(--faint);
+  }
+  .now {
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .now-label {
+    fill: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .hour {
+    fill: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .legend {
+    margin: 8px 0 0;
+    padding: 0 14px;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend svg {
+    overflow: visible;
+  }
   .stats {
-    margin: 32px 0 0;
+    margin: 28px 0 0;
     padding: 24px 0;
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 24px;
   }
   .stats div {
     display: flex;
     flex-direction: column-reverse;
+    justify-content: flex-end;
   }
   dd {
     margin: 0;
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 600;
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
@@ -93,5 +282,31 @@
     margin-top: 4px;
     font-size: 13px;
     color: var(--muted);
+  }
+  .week {
+    margin-top: 20px;
+    max-width: 560px;
+  }
+  .bar-bg {
+    fill: var(--track);
+  }
+  .bar {
+    fill: var(--bar);
+  }
+  .bar.today {
+    fill: var(--accent);
+  }
+  .pct {
+    fill: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .day {
+    fill: var(--muted);
+    font-size: 12px;
+  }
+  .day.today {
+    fill: var(--ink);
+    font-weight: 600;
   }
 </style>

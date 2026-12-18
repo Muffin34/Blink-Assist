@@ -58,6 +58,8 @@ pub struct CardState {
     pub paused: bool,
     pub outcome: Option<CardOutcome>,
     pub next_minutes: u64,
+    /// The Snooze button's length, in minutes.
+    pub snooze_minutes: u64,
     /// Day or night from the Appearance setting; `None` follows Windows.
     pub night: Option<bool>,
     /// Play the soft chime when the card appears.
@@ -78,6 +80,7 @@ pub fn running(u: &Update) -> Option<CardState> {
             paused,
             outcome: None,
             next_minutes: u.config.interval_ms.div_ceil(MIN),
+            snooze_minutes: u.config.snooze_ms.div_ceil(MIN),
             night: None,
             chime: false,
         }),
@@ -101,6 +104,7 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         paused: false,
         outcome: Some(o),
         next_minutes: next.div_ceil(MIN),
+        snooze_minutes: config.snooze_ms.div_ceil(MIN),
         night: None,
         chime: false,
     })
@@ -453,7 +457,8 @@ mod tests {
                 "outcome",
                 "paused",
                 "phase",
-                "remainingMs"
+                "remainingMs",
+                "snoozeMinutes"
             ]
         );
         assert_eq!(json["phase"], "done");

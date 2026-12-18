@@ -1,4 +1,14 @@
-/** Today's totals, as shown on the Today page. Field names match the Rust command's camelCase JSON. */
+/** Field names match the Rust commands' camelCase JSON (src-tauri/src/commands.rs, settings.rs). */
+
+export type BreakOutcome = 'taken' | 'snoozed' | 'skipped' | 'missed';
+
+export interface TimelineBreak {
+  /** Minutes since local midnight. */
+  minute: number;
+  outcome: BreakOutcome;
+}
+
+/** Today's totals and timeline, as shown on the Today page. */
 export interface TodaySummary {
   breaksTaken: number;
   breaksDue: number;
@@ -6,4 +16,63 @@ export interface TodaySummary {
   longestStretchMinutes: number;
   /** null when reminders are paused or no break is scheduled. */
   nextBreakInMinutes: number | null;
+  /** Stretches of screen time, [start, end] in minutes since local midnight. */
+  spans: [number, number][];
+  breaks: TimelineBreak[];
+  /** Good days in a row (three in four breaks taken). */
+  streakDays: number;
 }
+
+/** One day on the History page. */
+export interface DaySummary {
+  taken: number;
+  due: number;
+  screenMinutes: number;
+}
+
+export type Appearance = 'system' | 'day' | 'night' | 'scheduled';
+export type Retention = '90d' | '1y' | 'forever';
+
+export interface Settings {
+  intervalMin: number;
+  breakSec: number;
+  idleResetMin: number;
+  snoozeMin: number;
+  pauseOnInput: boolean;
+  respectFullscreen: boolean;
+  appearance: Appearance;
+  /** "HH:MM", 24-hour. */
+  nightStart: string;
+  nightEnd: string;
+  chime: boolean;
+  retention: Retention;
+  welcomed: boolean;
+}
+
+export interface SettingsView {
+  settings: Settings;
+  startWithWindows: boolean;
+}
+
+/** Allowed ranges; the same as src-tauri/src/settings.rs. */
+export const LIMITS = {
+  intervalMin: [5, 120],
+  breakSec: [5, 120],
+  idleResetMin: [1, 60],
+  snoozeMin: [1, 60],
+} as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  intervalMin: 20,
+  breakSec: 20,
+  idleResetMin: 5,
+  snoozeMin: 5,
+  pauseOnInput: true,
+  respectFullscreen: true,
+  appearance: 'system',
+  nightStart: '19:00',
+  nightEnd: '07:00',
+  chime: false,
+  retention: '1y',
+  welcomed: false,
+};

@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { applyTheme, type Theme } from '../../lib/theme';
+  import { applyTheme, resolveTheme, type Theme } from '../../lib/theme';
   import { isTauri, windowAction } from '../../lib/platform';
+  import { app, followSettings, loadSettings, save } from './store.svelte';
   import Today from './pages/Today.svelte';
   import History from './pages/History.svelte';
   import Settings from './pages/Settings.svelte';
+  import Welcome from './pages/Welcome.svelte';
 
   type Page = 'today' | 'history' | 'settings';
   const pages: { id: Page; label: string }[] = [
@@ -15,23 +17,43 @@
   const isPage = (p: unknown): p is Page => pages.some((x) => x.id === p);
 
   const media = window.matchMedia('(prefers-color-scheme: dark)');
+  // The same page serves the first-run Welcome window (#welcome).
+  const welcome = location.hash === '#welcome';
   // The tray opens the window on a page (#settings); "Today" otherwise.
   const requested = location.hash.slice(1);
   let page = $state<Page>(isPage(requested) ? requested : 'today');
-  // null = follow Windows; the title-bar switch sets a quick override.
-  let override = $state<Theme | null>(null);
   let systemDark = $state(media.matches);
-  const theme = $derived<Theme>(override ?? (systemDark ? 'night' : 'day'));
+  let now = $state(new Date());
+  const theme = $derived<Theme>(
+    resolveTheme(
+      app.settings?.appearance ?? 'system',
+      systemDark,
+      now,
+      app.settings?.nightStart ?? '19:00',
+      app.settings?.nightEnd ?? '07:00',
+    ),
+  );
 
   $effect(() => applyTheme(theme));
+  $effect(() => {
+    void loadSettings();
+    return followSettings();
+  });
   $effect(() => {
     const onChange = (e: MediaQueryListEvent) => (systemDark = e.matches);
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   });
+  // Scheduled night hours: look at the clock once a minute.
+  $effect(() => {
+    if (app.settings?.appearance !== 'scheduled') return;
+    now = new Date();
+    const timer = setInterval(() => (now = new Date()), 60_000);
+    return () => clearInterval(timer);
+  });
   // The tray says which page to show: by event while open, and once more after loading.
   $effect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || welcome) return;
     let stop: (() => void) | undefined;
     let cancelled = false;
     void (async () => {
@@ -53,14 +75,21 @@
       stop?.();
     };
   });
+
+  // The title-bar switch is the same setting as Appearance, so the reminder card follows it.
+  const pick = (t: Theme) => void save({ appearance: t });
 </script>
+
+{#if welcome}
+  <Welcome />
+{:else}
 
 <div class="window">
   <header class="titlebar" data-tauri-drag-region>
     <span class="name" data-tauri-drag-region>Blink Assist</span>
     <div class="controls">
       <div class="seg" role="group" aria-label="Day or night">
-        <button type="button" aria-pressed={theme === 'day'} onclick={() => (override = 'day')}>
+        <button type="button" aria-pressed={theme === 'day'} onclick={() => pick('day')}>
           <svg aria-hidden="true" width="13" height="13" viewBox="0 0 14 14"
             ><circle cx="7" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4" /><path
               d="M7 1v1.6M7 11.4V13M1 7h1.6M11.4 7H13M2.8 2.8l1.1 1.1M10.1 10.1l1.1 1.1M2.8 11.2l1.1-1.1M10.1 3.9l1.1-1.1"
@@ -70,7 +99,7 @@
             /></svg
           >Day
         </button>
-        <button type="button" aria-pressed={theme === 'night'} onclick={() => (override = 'night')}>
+        <button type="button" aria-pressed={theme === 'night'} onclick={() => pick('night')}>
           <svg aria-hidden="true" width="13" height="13" viewBox="0 0 14 14"
             ><path
               d="M11.8 8.6A5 5 0 0 1 5.4 2.2a5 5 0 1 0 6.4 6.4z"
@@ -138,6 +167,7 @@
     </main>
   </div>
 </div>
+{/if}
 
 <style>
   .window {

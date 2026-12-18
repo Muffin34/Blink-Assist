@@ -8,6 +8,21 @@ export interface CardState {
   outcome: Outcome | null;
   /** Minutes until the next card after this one ends (the interval, or the snooze). */
   nextMinutes: number;
+  /** The Snooze button's length, in minutes. */
+  snoozeMinutes: number;
+  /** Day or night from the Appearance setting; null follows Windows. */
+  night: boolean | null;
+  /** Play the soft chime when the card appears. */
+  chime: boolean;
+}
+
+export function themeFor(night: boolean | null, systemDark: boolean): 'day' | 'night' {
+  return (night ?? systemDark) ? 'night' : 'day';
+}
+
+/** True when this state starts a new card, so the chime should play once. */
+export function startsCard(prev: CardState | null, next: CardState): boolean {
+  return next.phase === 'run' && (prev === null || prev.phase !== 'run');
 }
 
 export function pillText(outcome: Outcome, nextMinutes: number): string {
@@ -45,6 +60,7 @@ export function render(s: CardState, doc: Document = document): void {
   pill.hidden = true;
   card.classList.toggle('paused', s.paused);
   doc.documentElement.style.setProperty('--progress', `${(progress(s) * 100).toFixed(1)}%`);
+  doc.getElementById('snooze')!.textContent = `Snooze ${s.snoozeMinutes} min`;
   doc.getElementById('left')!.textContent = `${secondsLeft(s.remainingMs)}s`;
   doc.getElementById('status')!.textContent = s.paused ? 'Paused, mouse moved' : 'Keep looking';
 }

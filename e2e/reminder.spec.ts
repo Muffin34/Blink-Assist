@@ -45,3 +45,10 @@ test('follows the Windows dark setting', async ({ page }) => {
   await page.goto(CARD);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
 });
+
+test('the Appearance setting overrides Windows, and Snooze shows its length', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`${CARD}?theme=day`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day');
+  await expect(page.getByRole('button', { name: 'Snooze 5 min' })).toBeVisible();
+});

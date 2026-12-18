@@ -1,16 +1,22 @@
 import './reminder.css';
-import { render, type CardState } from './card';
+import { render, startsCard, themeFor, type CardState } from './card';
 import { isTauri } from '../../lib/platform';
 
-// Follows the Windows light/dark setting (the shared Day/Night choice arrives in M6).
+// Day or Night comes with each state from the Appearance setting; "Match Windows" sends null.
 const media = window.matchMedia('(prefers-color-scheme: dark)');
+let last: CardState | null = null;
 const applyTheme = () =>
-  (document.documentElement.dataset.theme = media.matches ? 'night' : 'day');
+  (document.documentElement.dataset.theme = themeFor(last?.night ?? null, media.matches));
 applyTheme();
 media.addEventListener('change', applyTheme);
 
 const show = (s: CardState | null) => {
-  if (s) render(s);
+  if (!s) return;
+  const prev = last;
+  last = s;
+  applyTheme();
+  render(s);
+  if (s.chime && startsCard(prev, s)) void import('./chime').then((m) => m.playChime());
 };
 
 async function connect(): Promise<{ snooze(): void; skip(): void }> {

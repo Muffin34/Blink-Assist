@@ -1,12 +1,13 @@
 import { isTauri } from '../platform';
-import type { TodaySummary } from './types';
+import type { DaySummary, Settings, SettingsView, TodaySummary } from './types';
 
 export { isTauri };
-export type { TodaySummary };
+export type * from './types';
+export { DEFAULT_SETTINGS, LIMITS } from './types';
 
-async function invoke<T>(command: string): Promise<T> {
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import('@tauri-apps/api/core');
-  return core.invoke<T>(command);
+  return core.invoke<T>(command, args);
 }
 
 // The mock is loaded only in web mode and in the browser preview build (`--mode demo`),
@@ -19,5 +20,54 @@ async function mock() {
 }
 
 export async function getToday(): Promise<TodaySummary> {
-  return isTauri() ? invoke<TodaySummary>('get_today') : (await mock()).getToday();
+  return isTauri() ? invoke('get_today') : (await mock()).getToday();
+}
+
+/** The last `days` days, oldest first; the last one is today. */
+export async function getHistory(days: number): Promise<DaySummary[]> {
+  return isTauri() ? invoke('get_history', { days }) : (await mock()).getHistory(days);
+}
+
+export async function getSettings(): Promise<SettingsView> {
+  return isTauri() ? invoke('get_settings') : (await mock()).getSettings();
+}
+
+/** Saves and applies settings; rejects with a message if a value is out of range. */
+export async function setSettings(settings: Settings): Promise<Settings> {
+  return isTauri() ? invoke('set_settings', { settings }) : (await mock()).setSettings(settings);
+}
+
+export async function restoreDefaults(): Promise<Settings> {
+  return isTauri() ? invoke('restore_defaults') : (await mock()).restoreDefaults();
+}
+
+/** Returns whether Start with Windows is now on. */
+export async function setStartWithWindows(on: boolean): Promise<boolean> {
+  return isTauri() ? invoke('set_start_with_windows', { on }) : (await mock()).setStartWithWindows(on);
+}
+
+/** Opens the save dialog. Resolves to the saved file's name, or null if cancelled. */
+export async function exportCsv(): Promise<string | null> {
+  return isTauri() ? invoke('export_csv') : (await mock()).exportCsv();
+}
+
+export async function deleteHistory(): Promise<void> {
+  return isTauri() ? invoke('delete_history') : (await mock()).deleteHistory();
+}
+
+export async function finishWelcome(): Promise<void> {
+  return isTauri() ? invoke('finish_welcome') : (await mock()).finishWelcome();
+}
+
+export async function takeBreakNow(): Promise<void> {
+  return isTauri() ? invoke('take_break_now') : (await mock()).takeBreakNow();
+}
+
+/** Calls `fn` when the settings change in another window or from the tray. */
+export async function onSettingsChanged(fn: (s: Settings) => void): Promise<() => void> {
+  if (isTauri()) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<Settings>('settings', (e) => fn(e.payload));
+  }
+  return (await mock()).onSettingsChanged(fn);
 }

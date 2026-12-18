@@ -68,7 +68,9 @@ All numbers are defaults the user can change in Settings.
 - **Idle:** reached after 5 min with no input. `active_secs` resets to 0. Lock screen, sleep and a jump in clock time all count as idle.
 - **Held:** the reminder came due while a fullscreen/quiet state was active. It shows 10 s after that state ends.
 - **Breaking:** the card is visible. The countdown ticks every 250 ms. With *pause on input* on (the default), any input in the last second pauses it.
-- Quiet detection uses `SHQueryUserNotificationState`: `QUNS_BUSY` (fullscreen app), `QUNS_RUNNING_D3D_FULL_SCREEN` (exclusive-mode game), `QUNS_PRESENTATION_MODE` and `QUNS_QUIET_TIME` (Do Not Disturb), if those settings are on. It never reads window titles or process names.
+- Quiet detection uses `SHQueryUserNotificationState`: `QUNS_BUSY` (fullscreen app), `QUNS_RUNNING_D3D_FULL_SCREEN` (exclusive-mode game) and `QUNS_PRESENTATION_MODE`, if that setting is on. It never reads window titles or process names.
+- `QUNS_QUIET_TIME` is ignored: Microsoft defines it as the first hour after a new account first signs in, not Do Not Disturb. Windows does not report Do Not Disturb / Focus through this call, and the only other source is undocumented. **Respecting Do Not Disturb is therefore not in v1** unless a documented way is found when testing on Windows.
+- The scheduler's clock is `GetTickCount64`, the same clock as the last-input time; it keeps running through sleep, so waking up resets the count.
 - Activity uses `GetLastInputInfo`. It only gives a timestamp of the last input. No keystrokes or mouse positions are ever read or stored.
 
 ---
@@ -270,7 +272,7 @@ Each milestone ends with its checks passing and a commit.
 - **Pause on input** is on by default, so a break only counts if the user actually looks away.
 - A card ignored for 2 minutes of continuous input disappears and is logged as **missed**.
 - Fullscreen reminders are **held, not dropped**. They show 10 s after leaving fullscreen.
-- Windows Do Not Disturb / Focus sessions are respected by default.
+- Windows Do Not Disturb / Focus sessions are **not** detected in v1 (no documented way to read them; see section 2). Fullscreen, games and presentations are.
 - The tray menu is native for zero overhead, styled by Windows rather than custom.
 - The Day/Night choice (title-bar switch and Appearance setting) is saved in settings and shared with the reminder card (M6), so it survives closing the window.
 - Appearance defaults to Match Windows. The Day/Night switch in the window title bar is a quick override; Scheduled night defaults to 19:00 to 07:00.

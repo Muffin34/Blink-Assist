@@ -1,5 +1,5 @@
 //! What the scheduler is allowed to know about the PC: how long ago the last input was, and
-//! whether Windows says the user is busy (fullscreen, game, presentation, Do Not Disturb).
+//! whether Windows says the user is busy (fullscreen, game, presentation).
 //! No keystrokes, mouse positions, window titles or process names are ever read (SPEC.md 8).
 
 /// Windows' own "can I interrupt the user?" answer, reduced to what Blink Assist cares about.
@@ -11,28 +11,22 @@ pub enum QuietState {
     /// An exclusive-mode (Direct3D) fullscreen game.
     Game,
     Presentation,
-    DoNotDisturb,
 }
 
 impl QuietState {
-    /// Whether to hold reminders, given the user's settings for fullscreen and Do Not Disturb.
-    pub fn is_quiet(self, respect_fullscreen: bool, respect_dnd: bool) -> bool {
-        match self {
-            QuietState::None => false,
-            QuietState::Fullscreen | QuietState::Game | QuietState::Presentation => {
-                respect_fullscreen
-            }
-            QuietState::DoNotDisturb => respect_dnd,
-        }
+    /// Whether to hold reminders, given the user's "quiet during fullscreen" setting.
+    pub fn is_quiet(self, respect_fullscreen: bool) -> bool {
+        self != QuietState::None && respect_fullscreen
     }
 
     /// Maps a `QUERY_USER_NOTIFICATION_STATE` value. Unknown values never block reminders.
+    /// `QUNS_QUIET_TIME` (6) is deliberately ignored: it is the first hour after a brand-new
+    /// account signs in, not Do Not Disturb (see SPEC.md 2).
     pub fn from_quns(value: i32) -> Self {
         match value {
             2 => QuietState::Fullscreen,   // QUNS_BUSY
             3 => QuietState::Game,         // QUNS_RUNNING_D3D_FULL_SCREEN
             4 => QuietState::Presentation, // QUNS_PRESENTATION_MODE
-            6 => QuietState::DoNotDisturb, // QUNS_QUIET_TIME
             _ => QuietState::None,
         }
     }
@@ -45,8 +39,32 @@ pub trait Probe: Send + 'static {
 }
 
 /// Milliseconds between two `GetTickCount` readings. The counter wraps every 49.7 days.
+/// A last-input time slightly *ahead* of now (seen with injected input and some Remote
+/// Desktop sessions) would wrap to about 49 days; it means "just now", so it reads as 0.
 pub fn tick_delta(now: u32, last_input: u32) -> u64 {
-    u64::from(now.wrapping_sub(last_input))
+    let d = now.wrapping_sub(last_input);
+    if d > u32::MAX / 2 {
+        0
+    } else {
+        u64::from(d)
+    }
+}
+
+/// Monotonic milliseconds for the scheduler. On Windows this is `GetTickCount64`, the same
+/// clock as the last-input time, and it keeps running through sleep, so waking up shows as a
+/// gap and resets the count.
+#[cfg(windows)]
+pub fn now_ms() -> u64 {
+    // SAFETY: no arguments, no preconditions.
+    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() }
+}
+
+#[cfg(not(windows))]
+pub fn now_ms() -> u64 {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 #[cfg(windows)]
@@ -111,7 +129,7 @@ mod tests {
         assert_eq!(QuietState::from_quns(3), QuietState::Game);
         assert_eq!(QuietState::from_quns(4), QuietState::Presentation);
         assert_eq!(QuietState::from_quns(5), QuietState::None); // accepts notifications
-        assert_eq!(QuietState::from_quns(6), QuietState::DoNotDisturb);
+        assert_eq!(QuietState::from_quns(6), QuietState::None); // first hour of a new account
         assert_eq!(QuietState::from_quns(7), QuietState::None); // a Windows Store app
         assert_eq!(QuietState::from_quns(99), QuietState::None);
     }
@@ -123,12 +141,10 @@ mod tests {
             QuietState::Game,
             QuietState::Presentation,
         ] {
-            assert!(s.is_quiet(true, false));
-            assert!(!s.is_quiet(false, true));
+            assert!(s.is_quiet(true));
+            assert!(!s.is_quiet(false));
         }
-        assert!(QuietState::DoNotDisturb.is_quiet(false, true));
-        assert!(!QuietState::DoNotDisturb.is_quiet(true, false));
-        assert!(!QuietState::None.is_quiet(true, true));
+        assert!(!QuietState::None.is_quiet(true));
     }
 
     #[cfg(windows)]
@@ -138,11 +154,18 @@ mod tests {
         // A CI machine has no user typing, so only check the calls work and stay sane.
         assert!(probe.idle_ms() < 365 * 24 * 60 * 60 * 1000);
         let _ = probe.quiet_state();
+        assert!(now_ms() > 0);
     }
 
     #[test]
     fn tick_delta_survives_the_49_day_wrap() {
         assert_eq!(tick_delta(5_000, 2_000), 3_000);
         assert_eq!(tick_delta(1_000, u32::MAX - 999), 2_000);
+    }
+
+    #[test]
+    fn last_input_slightly_in_the_future_reads_as_just_now() {
+        assert_eq!(tick_delta(5_000, 5_001), 0);
+        assert_eq!(tick_delta(5_000, 9_000), 0);
     }
 }

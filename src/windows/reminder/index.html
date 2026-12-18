@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Look away</title>
+  </head>
+  <body>
+    <div class="card" role="status">
+      <div class="top">
+        <svg class="eye" aria-hidden="true" width="30" height="30" viewBox="0 0 30 30">
+          <path d="M3 15c3.5-5.5 7.5-8 12-8s8.5 2.5 12 8c-3.5 5.5-7.5 8-12 8s-8.5-2.5-12-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          <circle cx="15" cy="15" r="3.6" fill="var(--accent)" />
+          <rect class="lid" x="2" y="6" width="26" height="18" rx="9" fill="var(--card)" />
+        </svg>
+        <div>
+          <h1>Look at something far away</h1>
+          <p>A window, a tree, the far wall. At least 20 feet off. Blink slowly a few times.</p>
+        </div>
+      </div>
+      <div class="horizon" aria-hidden="true">
+        <svg width="360" height="84" viewBox="0 0 360 84">
+          <path d="M0 46 C70 36 120 42 180 38 S290 32 360 40 V84 H0z" fill="var(--hill1)" />
+          <path d="M0 58 C90 48 160 58 240 50 S330 52 360 54 V84 H0z" fill="var(--hill2)" />
+          <path d="M0 70 C70 66 150 74 220 68 S320 68 360 70 V84 H0z" fill="var(--hill3)" />
+        </svg>
+        <div class="track"><div class="fill"></div><div class="sun"></div></div>
+      </div>
+      <div class="foot">
+        <span class="left" id="left">20s</span>
+        <span class="status" id="status">Keep looking</span>
+        <button type="button" class="btn" id="snooze">Snooze 5 min</button>
+        <button type="button" class="btn quiet" id="skip">Skip</button>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

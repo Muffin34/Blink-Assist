@@ -1,0 +1,44 @@
+/* Colour tokens from the approved design. Day is the default; night swaps the values. */
+:root {
+  --desk: #c9d3d9;
+  --win: #fbfcfc;
+  --side: #f3f6f7;
+  --ink: #17232b;
+  --muted: #4b5b66;
+  --hover: #e6edf1;
+  --active: #e2eaef;
+  --accent: #2f5b78;
+  --accent-strong: #2f5b78;
+  --track: #e1e8ec;
+  --seg: #c4d3dc;
+  --faint: #9fb2be;
+  --line: #e3eaee;
+  --bar: #bfd0db;
+  --field: #ffffff;
+  --field-border: #c9d5dc;
+  --danger: #a2372e;
+  --sun: #e9a65a;
+  --shadow: 0 20px 50px rgba(23, 35, 43, 0.2);
+  color-scheme: light;
+}
+
+:root[data-theme='night'] {
+  --desk: #1a242b;
+  --win: #151e25;
+  --side: #10181e;
+  --ink: #e6edf1;
+  --muted: #9aacb8;
+  --hover: #1e2a33;
+  --active: #22313c;
+  --accent: #8fb4cf;
+  --accent-strong: #4f7c9c;
+  --track: #26343e;
+  --seg: #33495a;
+  --faint: #5e7584;
+  --line: #24313a;
+  --bar: #3a5163;
+  --field: #10181e;
+  --field-border: #33434e;
+  --danger: #e08a80;
+  color-scheme: dark;
+}

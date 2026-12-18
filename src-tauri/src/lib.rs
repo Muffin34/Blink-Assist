@@ -99,7 +99,5 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
         let h = handle.clone();
         let _ = handle.run_on_main_thread(move || tray::set_today(&h, line));
     };
-    history::History::open(&path, on_change)
-        .ok()
-        .map(std::sync::Arc::new)
+    Some(std::sync::Arc::new(history::History::open(path, on_change)))
 }

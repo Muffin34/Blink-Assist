@@ -13,7 +13,7 @@ const ACTIVE_MS: u64 = 60 * SEC;
 /// A gap up to this long (one minute plus a tick) still joins the same stretch.
 const JOIN_GAP_MS: u64 = ACTIVE_MS + 10 * SEC;
 /// How often an open stretch's end is saved.
-const FLUSH_MS: u64 = 5 * MIN;
+pub const FLUSH_MS: u64 = 5 * MIN;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BreakOutcome {
@@ -170,7 +170,7 @@ impl Recorder {
     fn track_activity(&mut self, idle_ms: u64, wall: u64, out: &mut Vec<Write>) {
         let active = idle_ms < ACTIVE_MS;
         match self.span.as_mut() {
-            Some(s) if active && wall.saturating_sub(s.end) <= JOIN_GAP_MS => {
+            Some(s) if active && wall >= s.end && wall - s.end <= JOIN_GAP_MS => {
                 s.end = wall;
                 if s.end.saturating_sub(s.saved_end) >= FLUSH_MS {
                     s.saved_end = s.end;
@@ -178,7 +178,8 @@ impl Recorder {
                 }
             }
             Some(_) if active => {
-                // Back after a gap: close the old stretch, start a new one.
+                // Back after a gap, or the clock was set back: close the old stretch (its end
+                // as it was) and start a new one.
                 out.extend(self.flush());
                 self.start_span(wall, out);
             }
@@ -249,6 +250,28 @@ mod tests {
         fn span_writes(&self) -> usize {
             self.out.len() - self.breaks().len()
         }
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_the_stretch_and_starts_a_new_one() {
+        let mut f = Feed::new();
+        for _ in 0..(40 * MIN / (5 * SEC)) {
+            f.at(5 * SEC, State::Counting, None, 0);
+        }
+        // The clock jumps back an hour while the user keeps working.
+        f.wall -= 60 * MIN;
+        f.at(0, State::Counting, None, 0);
+        let ends: Vec<u64> = f
+            .out
+            .iter()
+            .filter_map(|w| match w {
+                Write::SpanEnd { end } => Some(*end),
+                _ => None,
+            })
+            .collect();
+        // The old stretch was saved with its full 40 minutes, then a new one started.
+        assert_eq!(ends.last(), Some(&(T0 + 40 * MIN)));
+        assert!(matches!(f.out.last(), Some(Write::SpanStart { .. })));
     }
 
     fn breaking(paused: bool) -> State {

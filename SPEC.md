@@ -180,8 +180,8 @@ CREATE TABLE settings (
 CREATE TABLE breaks (
   id          INTEGER PRIMARY KEY,
   due_at      INTEGER NOT NULL,  -- unix ms when it came due
-  shown_at    INTEGER,           -- null if never shown (e.g. app quit while held)
-  ended_at    INTEGER,
+  shown_at    INTEGER,           -- null if never shown (e.g. missed while held)
+  ended_at    INTEGER NOT NULL,  -- a row is written only when the break ends
   outcome     TEXT NOT NULL CHECK (outcome IN ('taken','snoozed','skipped','missed')),
   held_ms     INTEGER NOT NULL DEFAULT 0,  -- time spent waiting on fullscreen/DND
   paused_ms   INTEGER NOT NULL DEFAULT 0   -- countdown time paused by input
@@ -192,7 +192,7 @@ CREATE INDEX breaks_due_at ON breaks(due_at);
 CREATE TABLE active_spans (
   id        INTEGER PRIMARY KEY,
   start_at  INTEGER NOT NULL,
-  end_at    INTEGER NOT NULL     -- updated every 5 min while open, closed on idle
+  end_at    INTEGER NOT NULL     -- updated every 5 min while open, closed on idle; never moves back
 );
 CREATE INDEX active_spans_start ON active_spans(start_at);
 
@@ -203,7 +203,10 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 - Retention (default 1 year) is pruned once at startup.
 - How it is saved (M5): a `history` thread receives every engine update over a channel, so the scheduler and the UI thread never wait on the disk. A break is one insert when it ends. A stretch of activity (input within the last minute, gaps up to 70 s joined) is inserted when it starts; its end is saved every 5 minutes, when it closes, and on Quit. The Today page and the tray's *Today: N of M breaks taken* line read the totals back, using the open stretch's live end.
 - *Due* counts breaks that ended taken, skipped or missed. A snooze is logged but not counted on its own, because the same break returns. The longest stretch is split where a taken break ended, and where activity stopped.
-- A file that SQLite cannot read is renamed to `blink.db.damaged-<time>` and a fresh one started. If the database cannot be opened at all, reminders keep working without history.
+- The file is opened, checked and pruned on the history thread, never on the UI thread. Only a file SQLite reports as not a database or corrupt is renamed to `blink.db.damaged-<time>` (with its `-wal` and `-shm`, never deleted) and a fresh one started. Any other failure (locked by a scanner, disk full, no permission) leaves the file alone and the app runs that session without history; reminders always keep working. On Quit the journal is folded into the main file.
+- Pruning counts the year back from the newest stored row when the clock reads later than it, so a wrong clock at startup cannot wipe history. A clock set back starts a new stretch and never shortens a saved one.
+- Known limits, accepted for v1: a break held when the app quits leaves no row; a break snoozed and then abandoned (walked away, paused) counts as a snooze only; *Take a break now* counts as a due break. "Today" is the 24 hours from local midnight, so on the two daylight-saving change days it is off by an hour.
+- The tray's *Today* line is refreshed when a break is saved and when the day changes.
 - "Longest stretch without a break" and "days in a row above 75% taken" are derived in `stats.rs`.
 - CSV export writes `breaks` and `active_spans` to a file the user picks. Delete wipes both tables.
 

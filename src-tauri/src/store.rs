@@ -1,10 +1,10 @@
 //! The history database: one SQLite file on this PC (SPEC.md 6). Every query is
 //! parameterized (SPEC.md 8).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 
 use crate::recorder::{BreakOutcome, BreakRow};
 use crate::stats::{BreakRec, SpanRec};
@@ -64,38 +64,64 @@ fn outcome_from(s: &str) -> Option<BreakOutcome> {
     })
 }
 
+enum Check {
+    Damaged,
+    Failed(OpenError),
+}
+
+fn is_damage(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+    )
+}
+
+/// Renames a damaged database and its journal files aside, all with the same suffix.
+fn set_aside(path: &Path) -> std::io::Result<()> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let base = path.display().to_string();
+    std::fs::rename(path, format!("{base}.damaged-{stamp}"))?;
+    for ext in ["-wal", "-shm"] {
+        let from = format!("{base}{ext}");
+        if Path::new(&from).exists() {
+            std::fs::rename(&from, format!("{base}.damaged-{stamp}{ext}"))?;
+        }
+    }
+    Ok(())
+}
+
 impl Store {
-    /// Opens (or creates) the database at `path`. A file that cannot be read as a database is
-    /// renamed to `blink.db.damaged-<time>` and a fresh one is started, so a damaged file can
-    /// never stop the app from running.
+    /// Opens (or creates) the database at `path`. Only a file SQLite reports as not a
+    /// database or as corrupt is set aside (renamed to `blink.db.damaged-<time>`, with its
+    /// `-wal` and `-shm`, never deleted) so a fresh one can start. Any other failure (a
+    /// lock held by a virus scanner, a full disk, no permission) returns an error and the
+    /// app runs this session without history, leaving the file as it is.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        match Self::try_open(path) {
-            Ok(s) => Ok(s),
-            Err(_) if path.exists() => {
-                let stamp = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| d.as_secs());
-                let aside = PathBuf::from(format!("{}.damaged-{stamp}", path.display()));
-                std::fs::rename(path, &aside)?;
-                for ext in ["-wal", "-shm"] {
-                    let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
-                }
-                Self::try_open(path)
+        let conn = match Self::check(path) {
+            Ok(conn) => conn,
+            Err(Check::Damaged) => {
+                set_aside(path)?;
+                Connection::open(path)?
             }
-            Err(e) => Err(e),
-        }
+            Err(Check::Failed(e)) => return Err(e),
+        };
+        Self::setup(conn)
     }
 
-    fn try_open(path: &Path) -> Result<Self, OpenError> {
-        let conn = Connection::open(path)?;
-        let ok: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
-        if ok != "ok" {
-            return Err(OpenError::Sql(rusqlite::Error::InvalidQuery));
+    fn check(path: &Path) -> Result<Connection, Check> {
+        let conn = Connection::open(path).map_err(|e| Check::Failed(e.into()))?;
+        // On `Err` the connection is dropped on return, closing the file before any rename.
+        match conn.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)) {
+            Ok(ok) if ok == "ok" => Ok(conn),
+            Ok(_) => Err(Check::Damaged),
+            Err(e) if is_damage(&e) => Err(Check::Damaged),
+            Err(e) => Err(Check::Failed(e.into())),
         }
-        Self::setup(conn)
     }
 
     #[cfg(test)]
@@ -179,10 +205,37 @@ impl Store {
 
     pub fn set_span_end(&self, id: i64, end: u64) -> Result<(), rusqlite::Error> {
         self.conn.execute(
-            "UPDATE active_spans SET end_at = MAX(start_at, ?2) WHERE id = ?1",
+            // Never moves an end back (the clock may have been set back).
+            "UPDATE active_spans SET end_at = MAX(end_at, ?2) WHERE id = ?1",
             params![id, ms(end)],
         )?;
         Ok(())
+    }
+
+    /// The newest time stored, if any.
+    pub fn newest_ms(&self) -> Result<Option<u64>, rusqlite::Error> {
+        let v: Option<i64> = self.conn.query_row(
+            "SELECT MAX(m) FROM (SELECT MAX(ended_at) AS m FROM breaks
+                                 UNION ALL SELECT MAX(end_at) FROM active_spans)",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(v.map(unms))
+    }
+
+    /// Deletes rows older than the retention. The cutoff counts back from the newest row
+    /// when the clock reads later than that, so a clock that is wrong at startup (a year
+    /// ahead before time sync) cannot wipe the history.
+    pub fn prune_old(&self, now: u64) -> Result<usize, rusqlite::Error> {
+        let reference = self.newest_ms()?.map_or(now, |n| n.min(now));
+        self.prune(reference.saturating_sub(RETENTION_MS))
+    }
+
+    /// Moves the write-ahead log into the main file, e.g. on quit, so the file on disk is
+    /// complete on its own.
+    pub fn checkpoint(&self) -> Result<(), rusqlite::Error> {
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
     }
 
     /// Deletes rows that ended before `before` (unix ms). Returns how many went.
@@ -308,6 +361,82 @@ mod tests {
     }
 
     #[test]
+    fn set_aside_keeps_the_journal_files_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("blink.db");
+        for name in ["blink.db", "blink.db-wal", "blink.db-shm"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        set_aside(&path).unwrap();
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert!(names.iter().all(|n| n.contains(".damaged-")), "{names:?}");
+        assert!(
+            names[1].ends_with("-shm") && names[2].ends_with("-wal"),
+            "{names:?}"
+        );
+    }
+
+    #[test]
+    fn a_locked_file_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("blink.db");
+        let first = Store::open(&path).unwrap();
+        first
+            .insert_break(&row(1_000, BreakOutcome::Taken))
+            .unwrap();
+        drop(first);
+        // Another program holds the file locked past the busy timeout.
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "PRAGMA locking_mode = EXCLUSIVE;
+                 BEGIN EXCLUSIVE; INSERT INTO meta VALUES ('lock', 'x'); COMMIT;",
+            )
+            .unwrap();
+        assert!(Store::open(&path).is_err());
+        drop(other);
+        // Once the lock is gone the data is all there: nothing was set aside.
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.breaks_between(0, 100_000).unwrap().len(), 1);
+        let aside = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains(".damaged-"));
+        assert!(!aside);
+    }
+
+    #[test]
+    fn a_clock_far_ahead_does_not_prune_recent_rows() {
+        let s = Store::open_in_memory().unwrap();
+        s.insert_break(&row(10_000_000, BreakOutcome::Taken))
+            .unwrap();
+        // The clock reads two years after the newest row.
+        assert_eq!(s.prune_old(10_000_000 + 2 * RETENTION_MS).unwrap(), 0);
+        assert_eq!(s.breaks_between(0, u64::MAX / 2).unwrap().len(), 1);
+        // A row more than a year older than the newest one still goes.
+        s.insert_break(&row(
+            10_000_000 + RETENTION_MS + 60_000,
+            BreakOutcome::Taken,
+        ))
+        .unwrap();
+        assert_eq!(s.prune_old(10_000_000 + 2 * RETENTION_MS).unwrap(), 1);
+    }
+
+    #[test]
+    fn checkpoint_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(&dir.path().join("blink.db")).unwrap();
+        s.insert_break(&row(1_000, BreakOutcome::Taken)).unwrap();
+        s.checkpoint().unwrap();
+    }
+
+    #[test]
     fn stores_and_reads_breaks_in_a_range() {
         let s = Store::open_in_memory().unwrap();
         s.insert_break(&row(1_000, BreakOutcome::Taken)).unwrap();
@@ -336,24 +465,23 @@ mod tests {
     }
 
     #[test]
-    fn spans_grow_and_never_end_before_they_start() {
+    fn spans_grow_and_never_shrink() {
         let s = Store::open_in_memory().unwrap();
         let id = s.insert_span(1_000, 1_000).unwrap();
         s.set_span_end(id, 61_000).unwrap();
+        // A clock set back cannot shorten a saved stretch.
         s.set_span_end(id, 500).unwrap();
         let spans = s.spans_between(0, 100_000).unwrap();
         assert_eq!(
-            spans,
-            [(
+            spans[0],
+            (
                 id,
                 SpanRec {
                     start: 1_000,
-                    end: 1_000
+                    end: 61_000
                 }
-            )]
+            )
         );
-        s.set_span_end(id, 61_000).unwrap();
-        assert_eq!(s.spans_between(0, 100_000).unwrap()[0].1.end, 61_000);
         assert!(s.spans_between(70_000, 100_000).unwrap().is_empty());
     }
 

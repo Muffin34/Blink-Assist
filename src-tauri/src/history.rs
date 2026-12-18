@@ -82,7 +82,12 @@ impl Gate {
         let send = urgent
             || match self.sent {
                 None => true,
-                Some((k, a, at)) => k != kind || a != active || wall.abs_diff(at) >= STEADY_MS,
+                // While you are away nothing is being recorded, so there is no steady
+                // send: the held tick goes with the next change. (The tray line's midnight
+                // refresh waits for you too: reaching the tray is input.)
+                Some((k, a, at)) => {
+                    k != kind || a != active || (active && wall.abs_diff(at) >= STEADY_MS)
+                }
             };
         if !send {
             self.held = Some((u, wall));
@@ -486,6 +491,24 @@ mod tests {
         assert!(g.pass(update(State::Counting, None, 0), at(7)).is_empty());
         let sent = g.pass(update(State::Counting, None, 61_000), at(8));
         assert_eq!(sent.iter().map(|s| s.1).collect::<Vec<_>>(), [at(7), at(8)]);
+    }
+
+    #[test]
+    fn nothing_is_sent_while_you_are_away_until_something_changes() {
+        let mut g = Gate::default();
+        let away = 120_000;
+        assert_eq!(g.pass(update(State::Idle, None, away), 0).len(), 1);
+        for n in 1..=100 {
+            assert!(g
+                .pass(update(State::Idle, None, away), n * 5_000)
+                .is_empty());
+        }
+        // Back: the last away tick goes first, so the old stretch is closed at its end.
+        let sent = g.pass(update(State::Counting, None, 0), 505_000);
+        assert_eq!(
+            sent.iter().map(|s| s.1).collect::<Vec<_>>(),
+            [500_000, 505_000]
+        );
     }
 
     #[test]

@@ -58,6 +58,7 @@ pub fn show_app(app: &AppHandle, page: Page) -> tauri::Result<()> {
         .min_inner_size(880.0, 600.0)
         .decorations(false)
         .center()
+        .additional_browser_args(&crate::browser_args())
         .build()?;
     Ok(())
 }
@@ -78,6 +79,7 @@ pub fn show_welcome(app: &AppHandle) -> tauri::Result<()> {
     .resizable(false)
     .decorations(false)
     .center()
+    .additional_browser_args(&crate::browser_args())
     .build()?;
     Ok(())
 }

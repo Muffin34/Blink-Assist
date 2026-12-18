@@ -2,6 +2,22 @@ pub mod activity;
 mod app_window;
 /// True when `BLINK_PERF` is set: the app then prints timings to stderr for the
 /// performance check (scripts/perf_windows.py). Read once; nothing else changes.
+/// WebView2 switches, the same for every window (they share one browser process, which
+/// refuses a window that asks for different ones). Keeps wry's own defaults.
+pub(crate) fn browser_args() -> String {
+    const DEFAULT: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+    // EXPERIMENT (M7): variants measured in CI; removed once one is chosen.
+    match std::env::var("BLINK_PERF_WEBVIEW") {
+        Ok(v) if v == "net-in-process" => format!(
+            "{DEFAULT} --enable-features=NetworkServiceInProcess,NetworkServiceInProcess2"
+        ),
+        Ok(v) if v == "net-and-no-gpu" => format!(
+            "{DEFAULT} --enable-features=NetworkServiceInProcess,NetworkServiceInProcess2 --disable-gpu"
+        ),
+        _ => DEFAULT.to_string(),
+    }
+}
+
 pub(crate) fn perf_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("BLINK_PERF").is_some())

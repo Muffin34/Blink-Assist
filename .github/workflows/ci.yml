@@ -105,13 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - variant: shipped
-            args: ''
-          - variant: low-memory
-            args: ''
-          - variant: no-gpu
-            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing
+        variant: [shipped, net-in-process, net-and-no-gpu]
     env:
       PERF_SCREENSHOT: ${{ github.workspace }}/perf-card.png
     steps:
@@ -129,6 +123,9 @@ jobs:
         shell: pwsh
         run: |
           $setup = Get-ChildItem setup/*.exe | Select-Object -First 1
+          $size = [math]::Round($setup.Length / 1MB, 2)
+          "Installer size: $size MB (budget < 8 MB)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($setup.Length -ge 8MB) { throw "Installer is $size MB, over the 8 MB budget" }
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Blink Assist" -Filter *.exe |
             Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
@@ -137,9 +134,7 @@ jobs:
       - name: Measure against SPEC.md 7
         shell: pwsh
         run: |
-          # Set only for a variant, so the shipped run sees no variable at all.
-          if ('${{ matrix.args }}') { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '${{ matrix.args }}' }
-          if ('${{ matrix.variant }}' -eq 'low-memory') { $env:BLINK_PERF_LOW_MEMORY = '1' }
+          $env:BLINK_PERF_WEBVIEW = '${{ matrix.variant }}'
           python scripts/perf_windows.py "$env:APP_EXE" "$env:GITHUB_STEP_SUMMARY"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4

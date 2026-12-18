@@ -242,6 +242,7 @@ fn create_hidden(app: &AppHandle, card: &mut Card) -> tauri::Result<tauri::Webvi
     .focusable(false)
     .focused(false)
     .visible(false)
+    .additional_browser_args(&crate::browser_args())
     .build()?;
     // EXPERIMENT (M7): measure the card with WebView2's low memory target.
     #[cfg(windows)]

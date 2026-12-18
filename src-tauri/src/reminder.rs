@@ -305,18 +305,20 @@ fn close(app: &AppHandle, card: &mut Card) {
 
 fn close_later(app: &AppHandle, generation: u64) {
     let h = app.clone();
-    let _ = thread::Builder::new().name("card-close".into()).spawn(move || {
-        thread::sleep(Duration::from_millis(PILL_MS));
-        let h2 = h.clone();
-        let _ = h.run_on_main_thread(move || {
-            let state = h2.state::<CardWindow>();
-            let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
-            if card.generation == generation {
-                card.done = None;
-                close(&h2, &mut card);
-            }
+    let _ = thread::Builder::new()
+        .name("card-close".into())
+        .spawn(move || {
+            thread::sleep(Duration::from_millis(PILL_MS));
+            let h2 = h.clone();
+            let _ = h.run_on_main_thread(move || {
+                let state = h2.state::<CardWindow>();
+                let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
+                if card.generation == generation {
+                    card.done = None;
+                    close(&h2, &mut card);
+                }
+            });
         });
-    });
 }
 
 // Commands for the card window only (capabilities/reminder.json). Async, so they run off the

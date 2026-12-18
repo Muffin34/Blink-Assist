@@ -77,8 +77,8 @@ impl Gate {
         use crate::scheduler::State;
         let kind = std::mem::discriminant(&u.state);
         let active = u.idle_ms < crate::recorder::ACTIVE_MS;
-        let urgent = u.event.is_some()
-            || matches!(u.state, State::Held { .. } | State::Breaking { .. });
+        let urgent =
+            u.event.is_some() || matches!(u.state, State::Held { .. } | State::Breaking { .. });
         let send = urgent
             || match self.sent {
                 None => true,
@@ -498,7 +498,11 @@ mod tests {
         assert_eq!(g.pass(update(shown, Some(Event::Show), 0), 30).len(), 1);
         assert_eq!(g.pass(update(shown, None, 0), 40).len(), 1);
         assert_eq!(
-            g.pass(update(State::Counting, Some(Event::Hide(Outcome::Taken)), 0), 50).len(),
+            g.pass(
+                update(State::Counting, Some(Event::Hide(Outcome::Taken)), 0),
+                50
+            )
+            .len(),
             1
         );
         assert!(g.pass(update(State::Counting, None, 0), 60).is_empty());
@@ -521,7 +525,11 @@ mod tests {
         h.record(update(State::Counting, None, 0));
         h.flush(Duration::from_secs(5));
         let live = *lock(&h.shared.live);
-        let rows = lock(&h.shared.store).as_ref().unwrap().spans_between(0, u64::MAX).unwrap();
+        let rows = lock(&h.shared.store)
+            .as_ref()
+            .unwrap()
+            .spans_between(0, u64::MAX)
+            .unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].1.end > rows[0].1.start, "{rows:?} {live:?}");
     }

@@ -14,6 +14,7 @@ The owner's eye prescription keeps rising. They want a small Windows tray app th
 - Remind every 20 minutes of *active* use, based only on keyboard/mouse/pen activity.
 - Stay silent when the user is away, and during fullscreen games, video and presentations.
 - A premium, calm, subtle UI. Nothing cheap-looking, nothing that steals focus.
+- Day and night themes for every window, including the reminder card: Match Windows, Day, Night, or Scheduled (night between two set times).
 - Keep stats and history about breaks taken, snoozed and skipped, plus screen time.
 - Use extremely little CPU, memory and disk, and have a small installer.
 - Install with a proper Windows setup `.exe`. No batch files, scripts or portable folders.
@@ -110,6 +111,7 @@ All numbers are defaults the user can change in Settings.
 - **One background thread** sleeps between ticks (5 s while counting, 250 ms only while a card is visible). No async runtime is needed beyond what Tauri already uses.
 - **Single instance** (`tauri-plugin-single-instance`). **Start with Windows** (`tauri-plugin-autostart`, an HKCU Run key, no admin rights).
 - **Web testing mode**: `npm run dev:web` runs both UIs in a normal browser against a mock backend (`src/lib/api/mock.ts`), with a fake clock to fast-forward. Used for UI work and Playwright tests.
+- **Day / night theme**: one set of colour tokens in `tokens.css`, swapped by a `data-theme="day|night"` attribute on the root, so switching costs nothing. *Match Windows* reads the system light/dark setting (Tauri `theme()` + `onThemeChanged`); *Scheduled* is checked by the scheduler's existing tick, so it adds no timers. The tray menu is native and follows the Windows taskbar theme by itself; tray icon frames ship in light and dark versions.
 - **Font**: Geist, subset to Latin, one variable `woff2` file (~30 KB), bundled. No web font requests. Fallback stack: `Segoe UI Variable`, `Segoe UI`, `system-ui`.
 
 ---
@@ -266,5 +268,6 @@ Each milestone ends with its checks passing and a commit.
 - Fullscreen reminders are **held, not dropped**. They show 10 s after leaving fullscreen.
 - Windows Do Not Disturb / Focus sessions are respected by default.
 - The tray menu is native for zero overhead, styled by Windows rather than custom.
+- Appearance defaults to Match Windows. The Day/Night switch in the window title bar is a quick override; Scheduled night defaults to 19:00 to 07:00.
 - Geist is the typeface (bundled, about 30 KB).
 - There is no sound by default; a soft chime is optional.

@@ -29,13 +29,16 @@ struct Shown {
     dark: bool,
     status_item: MenuItem<Wry>,
     autostart_item: CheckMenuItem<Wry>,
+    today: String,
+    today_item: MenuItem<Wry>,
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayState::default());
     let first = status::view(State::Idle, 0, 20 * MIN, 0);
     let dark = !tray_icon::taskbar_is_light();
-    let (menu, status_item, autostart_item) = build_menu(app, &first)?;
+    let today = String::from("Today: no breaks yet");
+    let (menu, status_item, autostart_item, today_item) = build_menu(app, &first, &today)?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon_image(first.icon, dark))
@@ -60,6 +63,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         dark,
         status_item,
         autostart_item,
+        today,
+        today_item,
     });
     Ok(())
 }
@@ -85,10 +90,13 @@ pub fn apply(app: &AppHandle, u: Update) {
     }
     if shown.view.paused != view.paused {
         // Pause items swap for "Resume reminders": rebuild the (tiny) menu.
-        if let Ok((menu, status_item, autostart_item)) = build_menu(app, &view) {
+        if let Ok((menu, status_item, autostart_item, today_item)) =
+            build_menu(app, &view, &shown.today)
+        {
             let _ = tray.set_menu(Some(menu));
             shown.status_item = status_item;
             shown.autostart_item = autostart_item;
+            shown.today_item = today_item;
         }
     } else if shown.view.status != view.status {
         let _ = shown.status_item.set_text(&view.status);
@@ -105,10 +113,23 @@ fn icon_image(icon: Icon, dark: bool) -> Image<'static> {
     )
 }
 
-type Built = (Menu<Wry>, MenuItem<Wry>, CheckMenuItem<Wry>);
+/// Sets the "Today: N of M breaks taken" line. Runs on the UI thread.
+pub fn set_today(app: &AppHandle, text: String) {
+    let state = app.state::<TrayState>();
+    let mut guard = state.shown.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(shown) = guard.as_mut() {
+        if shown.today != text {
+            let _ = shown.today_item.set_text(&text);
+            shown.today = text;
+        }
+    }
+}
 
-fn build_menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Built> {
+type Built = (Menu<Wry>, MenuItem<Wry>, CheckMenuItem<Wry>, MenuItem<Wry>);
+
+fn build_menu(app: &AppHandle, view: &TrayView, today: &str) -> tauri::Result<Built> {
     let status = MenuItem::with_id(app, "status", &view.status, false, None::<&str>)?;
+    let today_item = MenuItem::with_id(app, "today", today, false, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = CheckMenuItem::with_id(
         app,
@@ -123,6 +144,7 @@ fn build_menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Built> {
 
     let menu = Menu::new(app)?;
     menu.append(&status)?;
+    menu.append(&today_item)?;
     menu.append(&sep()?)?;
     if !view.paused {
         menu.append(&item("break_now", "Take a break now")?)?;
@@ -140,7 +162,7 @@ fn build_menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Built> {
     menu.append(&autostart)?;
     menu.append(&sep()?)?;
     menu.append(&item("quit", "Quit Blink Assist")?)?;
-    Ok((menu, status, autostart))
+    Ok((menu, status, autostart, today_item))
 }
 
 fn on_menu(app: &AppHandle, id: &str) {

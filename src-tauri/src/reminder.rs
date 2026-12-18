@@ -328,6 +328,7 @@ mod tests {
             active_ms,
             config: Config::default(),
             now_ms,
+            idle_ms: 0,
         }
     }
 

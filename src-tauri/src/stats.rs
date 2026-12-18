@@ -1,0 +1,156 @@
+//! Day totals derived from the stored rows (SPEC.md 6). Pure, so the rules are tested
+//! without a database.
+
+use crate::recorder::BreakOutcome;
+use crate::scheduler::MIN;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BreakRec {
+    pub due_at: u64,
+    pub ended_at: u64,
+    pub outcome: BreakOutcome,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpanRec {
+    pub start: u64,
+    pub end: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DayTotals {
+    pub taken: u32,
+    /// Breaks that came due and ended: taken, skipped or missed. A snooze is not counted on
+    /// its own, because the same break comes back and ends one of those ways.
+    pub due: u32,
+    pub screen_ms: u64,
+    pub longest_stretch_ms: u64,
+}
+
+impl DayTotals {
+    pub fn screen_minutes(&self) -> u32 {
+        (self.screen_ms / MIN) as u32
+    }
+    pub fn longest_stretch_minutes(&self) -> u32 {
+        (self.longest_stretch_ms / MIN) as u32
+    }
+}
+
+/// Totals for `[day_start, day_end)`. Stretches that cross midnight are cut at the edges.
+pub fn day_totals(
+    day_start: u64,
+    day_end: u64,
+    breaks: &[BreakRec],
+    spans: &[SpanRec],
+) -> DayTotals {
+    let in_day = |t: u64| t >= day_start && t < day_end;
+    let mut totals = DayTotals::default();
+    for b in breaks.iter().filter(|b| in_day(b.due_at)) {
+        match b.outcome {
+            BreakOutcome::Taken => {
+                totals.taken += 1;
+                totals.due += 1;
+            }
+            BreakOutcome::Skipped | BreakOutcome::Missed => totals.due += 1,
+            BreakOutcome::Snoozed => {}
+        }
+    }
+
+    let mut cuts: Vec<u64> = breaks
+        .iter()
+        .filter(|b| b.outcome == BreakOutcome::Taken)
+        .map(|b| b.ended_at)
+        .collect();
+    cuts.sort_unstable();
+
+    for s in spans {
+        let (start, end) = (s.start.max(day_start), s.end.min(day_end));
+        if end <= start {
+            continue;
+        }
+        totals.screen_ms += end - start;
+        // Longest piece of this stretch between taken breaks. Stepping away also ends a
+        // stretch, because each stretch of activity is its own row.
+        let mut from = start;
+        for &c in cuts.iter().filter(|&&c| c > start && c < end) {
+            totals.longest_stretch_ms = totals.longest_stretch_ms.max(c - from);
+            from = c;
+        }
+        totals.longest_stretch_ms = totals.longest_stretch_ms.max(end - from);
+    }
+    totals
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: u64 = 24 * 60 * MIN;
+    const D0: u64 = 1_800_000_000_000 - (1_800_000_000_000 % DAY);
+
+    fn b(at_min: u64, outcome: BreakOutcome) -> BreakRec {
+        BreakRec {
+            due_at: D0 + at_min * MIN,
+            ended_at: D0 + at_min * MIN,
+            outcome,
+        }
+    }
+    fn s(from_min: u64, to_min: u64) -> SpanRec {
+        SpanRec {
+            start: D0 + from_min * MIN,
+            end: D0 + to_min * MIN,
+        }
+    }
+
+    #[test]
+    fn counts_taken_out_of_due_and_ignores_snoozes() {
+        use BreakOutcome::*;
+        let breaks = [
+            b(60, Taken),
+            b(80, Snoozed),
+            b(85, Taken),
+            b(105, Skipped),
+            b(125, Missed),
+        ];
+        let t = day_totals(D0, D0 + DAY, &breaks, &[]);
+        assert_eq!((t.taken, t.due), (2, 4));
+    }
+
+    #[test]
+    fn screen_time_sums_stretches_and_cuts_at_midnight() {
+        let spans = [
+            s(60, 120),
+            s(180, 190),
+            SpanRec {
+                start: D0 - 30 * MIN,
+                end: D0 + 15 * MIN,
+            },
+        ];
+        let t = day_totals(D0, D0 + DAY, &[], &spans);
+        assert_eq!(t.screen_minutes(), 60 + 10 + 15);
+        let yesterday = day_totals(D0 - DAY, D0, &[], &spans);
+        assert_eq!(yesterday.screen_minutes(), 30);
+    }
+
+    #[test]
+    fn longest_stretch_is_split_by_taken_breaks_only() {
+        use BreakOutcome::*;
+        let spans = [s(0, 100)];
+        // Taken at 20 and 70, skipped at 45: pieces 20, 50, 30.
+        let breaks = [b(20, Taken), b(45, Skipped), b(70, Taken)];
+        let t = day_totals(D0, D0 + DAY, &breaks, &spans);
+        assert_eq!(t.longest_stretch_minutes(), 50);
+    }
+
+    #[test]
+    fn stepping_away_ends_a_stretch() {
+        let t = day_totals(D0, D0 + DAY, &[], &[s(0, 30), s(35, 60)]);
+        assert_eq!(t.longest_stretch_minutes(), 30);
+    }
+
+    #[test]
+    fn breaks_outside_the_day_do_not_count() {
+        let t = day_totals(D0, D0 + DAY, &[b(24 * 60 + 5, BreakOutcome::Taken)], &[]);
+        assert_eq!(t, DayTotals::default());
+    }
+}

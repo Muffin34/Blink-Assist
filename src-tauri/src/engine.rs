@@ -22,6 +22,8 @@ pub struct Update {
     pub active_ms: u64,
     pub config: Config,
     pub now_ms: u64,
+    /// Time since the last input, as of the latest tick.
+    pub idle_ms: u64,
 }
 
 type Sink = Box<dyn Fn(Update) + Send>;
@@ -30,6 +32,7 @@ struct Inner {
     scheduler: Scheduler,
     respect_fullscreen: bool,
     on_update: Sink,
+    last_idle_ms: u64,
     /// Set by commands so the thread re-plans its sleep immediately.
     wake: bool,
 }
@@ -42,6 +45,7 @@ impl Inner {
             active_ms: self.scheduler.active_ms(),
             config: self.scheduler.config(),
             now_ms,
+            idle_ms: self.last_idle_ms,
         }
     }
 
@@ -77,6 +81,7 @@ impl Engine {
                 scheduler: Scheduler::new(Config::default()),
                 respect_fullscreen: true,
                 on_update: Box::new(on_update),
+                last_idle_ms: u64::MAX,
                 wake: false,
             }),
             wake: Condvar::new(),
@@ -120,6 +125,7 @@ fn run(shared: &Shared, probe: &impl Probe) {
 
         let mut g = lock(&shared.inner);
         let quiet = quiet_state.is_quiet(g.respect_fullscreen);
+        g.last_idle_ms = idle_ms;
         let event = g.scheduler.tick(Sample {
             now_ms,
             idle_ms,

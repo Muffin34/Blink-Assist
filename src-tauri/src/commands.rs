@@ -1,7 +1,10 @@
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 use crate::engine::Engine;
+use crate::history::{self, HistoryState};
+use crate::stats::DayTotals;
+use crate::status;
 
 /// Today's totals for the Today page. JSON field names match `src/lib/api/types.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -14,18 +17,25 @@ pub struct TodaySummary {
     pub next_break_in_minutes: Option<u32>,
 }
 
+/// Async, so the database read runs off the UI thread.
 #[tauri::command]
-pub fn get_today(engine: State<'_, Engine>) -> TodaySummary {
-    today(engine.next_break_in_ms())
+pub async fn get_today(app: AppHandle) -> TodaySummary {
+    let next = app.state::<Engine>().next_break_in_ms();
+    let totals = app
+        .state::<HistoryState>()
+        .0
+        .as_ref()
+        .map(|h| h.today(history::wall_now_ms(), status::local_ms_since_midnight()))
+        .unwrap_or_default();
+    today(&totals, next)
 }
 
-/// The totals stay at zero until history is stored (M5); the next break is live.
-fn today(next_break_in_ms: Option<u64>) -> TodaySummary {
+fn today(t: &DayTotals, next_break_in_ms: Option<u64>) -> TodaySummary {
     TodaySummary {
-        breaks_taken: 0,
-        breaks_due: 0,
-        screen_minutes: 0,
-        longest_stretch_minutes: 0,
+        breaks_taken: t.taken,
+        breaks_due: t.due,
+        screen_minutes: t.screen_minutes(),
+        longest_stretch_minutes: t.longest_stretch_minutes(),
         // Rounded up, so "1 min" shows until the card appears rather than "0 min".
         next_break_in_minutes: next_break_in_ms.map(|ms| ms.div_ceil(60_000) as u32),
     }
@@ -37,7 +47,7 @@ mod tests {
 
     #[test]
     fn today_serialises_with_the_frontend_field_names() {
-        let json = serde_json::to_value(today(None)).unwrap();
+        let json = serde_json::to_value(today(&DayTotals::default(), None)).unwrap();
         let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         assert_eq!(
@@ -55,7 +65,7 @@ mod tests {
 
     #[test]
     fn next_break_rounds_up_to_whole_minutes() {
-        let mins = |ms| today(Some(ms)).next_break_in_minutes;
+        let mins = |ms| today(&DayTotals::default(), Some(ms)).next_break_in_minutes;
         assert_eq!(mins(0), Some(0));
         assert_eq!(mins(1), Some(1));
         assert_eq!(mins(60_000), Some(1));

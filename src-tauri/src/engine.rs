@@ -129,13 +129,18 @@ fn run(shared: &Shared, probe: &impl Probe) {
         let now_ms = activity::now_ms();
         let (needs_quiet, respect) = {
             let g = lock(&shared.inner);
-            (g.scheduler.needs_quiet(now_ms), g.respect_fullscreen)
+            (
+                g.scheduler.needs_quiet(now_ms, idle_ms),
+                g.respect_fullscreen,
+            )
         };
         let quiet = needs_quiet && respect && probe.quiet_state().is_quiet(respect);
 
         let mut g = lock(&shared.inner);
-        if !needs_quiet && g.scheduler.needs_quiet(now_ms) {
-            // A command made a break due while the lock was free: read the quiet state.
+        if (!needs_quiet && g.scheduler.needs_quiet(now_ms, idle_ms))
+            || (needs_quiet && g.respect_fullscreen != respect)
+        {
+            // A command or a setting changed while the lock was free: read again.
             continue;
         }
         g.last_idle_ms = idle_ms;

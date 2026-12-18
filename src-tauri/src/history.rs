@@ -224,25 +224,33 @@ impl History {
 
     /// Queues an update. Never blocks, so the engine can call it with its lock held.
     pub fn record(&self, u: Update) {
-        let pass = lock(&self.gate).pass(u, wall_now_ms());
+        // The gate stays locked until the sends are queued, so updates keep their order
+        // against `send_after`. Always gate, then tx.
+        let mut gate = lock(&self.gate);
         let tx = lock(&self.tx);
-        for (u, wall) in pass {
+        for (u, wall) in gate.pass(u, wall_now_ms()) {
             let _ = tx.send(Msg::Update(u, wall));
         }
+    }
+
+    /// Queues `msg` behind the update the gate is holding back, or, with `keep_held`
+    /// false, drops that update (it predates a delete). True if the thread is there.
+    fn send_after(&self, msg: Msg, keep_held: bool) -> bool {
+        let mut gate = lock(&self.gate);
+        let tx = lock(&self.tx);
+        if let Some((u, wall)) = gate.drain() {
+            if keep_held {
+                let _ = tx.send(Msg::Update(u, wall));
+            }
+        }
+        tx.send(msg).is_ok()
     }
 
     /// Saves the open stretch's end and waits (up to `timeout`) until every queued write
     /// is done. Called when the app quits.
     pub fn flush(&self, timeout: Duration) {
         let (done_tx, done_rx) = mpsc::sync_channel(1);
-        let held = lock(&self.gate).drain();
-        let tx = lock(&self.tx);
-        if let Some((u, wall)) = held {
-            let _ = tx.send(Msg::Update(u, wall));
-        }
-        let sent = tx.send(Msg::Flush(done_tx)).is_ok();
-        drop(tx);
-        if sent {
+        if self.send_after(Msg::Flush(done_tx), true) {
             let _ = done_rx.recv_timeout(timeout);
         }
     }
@@ -284,16 +292,15 @@ impl History {
     /// Deletes all history. True once it is gone.
     pub fn delete_all(&self) -> bool {
         let (tx, rx) = mpsc::sync_channel(1);
-        lock(&self.tx).send(Msg::Delete(tx)).is_ok()
-            && rx.recv_timeout(REPLY_TIMEOUT).unwrap_or(false)
+        self.send_after(Msg::Delete(tx), false) && rx.recv_timeout(REPLY_TIMEOUT).unwrap_or(false)
     }
 
     /// Writes every row as CSV to `path` (chosen by the user in the save dialog).
     pub fn export(&self, path: PathBuf) -> Result<(), String> {
         let (tx, rx) = mpsc::sync_channel(1);
-        lock(&self.tx)
-            .send(Msg::Export(path, tx))
-            .map_err(|_| "History isn't available.".to_string())?;
+        if !self.send_after(Msg::Export(path, tx), true) {
+            return Err("History isn't available.".to_string());
+        }
         rx.recv_timeout(REPLY_TIMEOUT)
             .map_err(|_| "Saving took too long.".to_string())?
     }

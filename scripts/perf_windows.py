@@ -206,6 +206,9 @@ class App:
         for line in self.proc.stderr:
             self.lines.append(line.strip())
 
+    def closed(self):
+        return any(line == "perf card_closed" for line in self.lines)
+
     def card_ms(self):
         for line in self.lines:
             m = re.search(r"perf card_shown_ms=(\d+) prepared=(\w+)", line)
@@ -224,12 +227,12 @@ class App:
 
 
 def seed_settings():
-    """Five-minute interval and a 10 s break that keeps counting under input, so a card shows
-    within the test. Written into the file the first run created."""
+    """A five-minute interval and a 10 s break, so a card shows within the test. Every other
+    setting keeps its default. Written into the file the first run created."""
     db = sqlite3.connect(os.path.join(DATA, "blink.db"))
     row = db.execute("SELECT value FROM settings WHERE key = 'app'").fetchone()
     s = json.loads(row[0]) if row else {}
-    s.update(intervalMin=5, breakSec=10, pauseOnInput=False, respectFullscreen=False)
+    s.update(intervalMin=5, breakSec=10)
     db.execute(
         "INSERT INTO settings (key, value) VALUES ('app', ?1) "
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -248,7 +251,9 @@ def main():
 
     def add(name, value, budget_key=None, fmt="{:.2f}", lower_is_better=True):
         budget = BUDGET.get(budget_key) if budget_key else None
-        ok = None if budget is None or value is None else value <= budget
+        # A budgeted value that could not be measured fails: a card that never shows must
+        # not pass as "not measured".
+        ok = None if budget is None else (value is not None and value <= budget)
         shown = "not measured" if value is None else fmt.format(value)
         rows.append((name, shown, "" if budget is None else f"< {budget}", ok))
 
@@ -286,7 +291,7 @@ def main():
 
     # 4. Card: due 5 minutes after counting started; keep working until it shows.
     card = None
-    card_mb = released_mb = None
+    card_mb = released_mb = release_s = card_writes = None
     if takes_input:
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline and card is None:
@@ -326,14 +331,32 @@ def main():
                     print("PERF_CARD_PNG " + base64.b64encode(buf.getvalue()).decode())
                 except Exception as e:  # a missing screenshot must not fail the run
                     notes.append(f"No screenshot: {e}")
-            # 10 s break, then the 'Break taken' pill, then the window closes.
-            time.sleep(25)
-            released_mb = mb(tree(app.root))
+            # Hands off: the 10 s break runs, then the "Break taken" pill, then the window
+            # closes. Memory is read until it is back under the idle budget.
+            w0 = counters(tree(app.root))[2]
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline and not app.closed():
+                time.sleep(0.25)
+            if app.closed():
+                t0 = time.monotonic()
+                while time.monotonic() - t0 < 30:
+                    released_mb = mb(tree(app.root))
+                    if released_mb < BUDGET["idle_mb"]:
+                        break
+                    time.sleep(0.25)
+                release_s = time.monotonic() - t0
+            else:
+                notes.append("The card did not close within a minute.")
+            card_writes = counters(tree(app.root))[2] - w0
     add("Card: shown after due (ms)", card and card[0], "card_ms", "{:d}")
     if card:
         notes.append(f"The card window was {'already prepared' if card[1] else 'created on demand'}.")
     add("Card: memory while showing (MB)", card_mb, "card_mb")
-    add("Card: memory 5 s or more after it closed (MB)", released_mb, "idle_mb")
+    add("Card: memory after it closed (MB)", released_mb, "idle_mb")
+    add("Card: released after closing (s)", release_s, "release_s", "{:.1f}")
+    add("Card: write operations, break to close", card_writes, fmt="{:.0f}")
+    if card_writes == 0:
+        notes.append("No write was counted while a break was saved: the write counter may not see SQLite's writes.")
     app.stop()
 
     args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")

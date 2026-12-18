@@ -71,7 +71,16 @@ pub fn post(app: &AppHandle, u: Update) {
         }
     }
     let h = app.clone();
-    let _ = app.run_on_main_thread(move || drain(&h));
+    if app.run_on_main_thread(move || drain(&h)).is_err() {
+        // No drain is coming (the app is closing): start empty so a later post can't wait
+        // behind items nobody will take.
+        state
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .items
+            .clear();
+    }
 }
 
 fn drain(app: &AppHandle) {

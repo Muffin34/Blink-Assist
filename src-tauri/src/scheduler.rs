@@ -99,6 +99,9 @@ pub struct Scheduler {
     state: State,
     active_ms: u64,
     last_tick: Option<u64>,
+    /// Whether the last tick saw input within the activity window. While you are away the
+    /// count stands still, so there is nothing to wake early for.
+    last_active: bool,
 }
 
 impl Scheduler {
@@ -108,6 +111,7 @@ impl Scheduler {
             state: State::Idle,
             active_ms: 0,
             last_tick: None,
+            last_active: false,
         }
     }
 
@@ -133,7 +137,9 @@ impl Scheduler {
     pub fn next_tick_ms(&self, now_ms: u64) -> u64 {
         let due_in = match self.state {
             State::Breaking { .. } => return TICK_BREAKING_MS,
-            State::Counting => self.config.interval_ms.saturating_sub(self.active_ms),
+            State::Counting if self.last_active || self.active_ms >= self.config.interval_ms => {
+                self.config.interval_ms.saturating_sub(self.active_ms)
+            }
             State::Snoozed { until } => until.saturating_sub(now_ms),
             State::Held {
                 quiet_ended_at: Some(ended),
@@ -146,12 +152,18 @@ impl Scheduler {
     /// Whether the next tick at `now_ms` could read Windows' quiet state: only when a break
     /// is held, showing, or could fall due. Asking Windows costs a call to Explorer, so the
     /// engine skips it the rest of the time (SPEC.md 7). Errs towards asking.
-    pub fn needs_quiet(&self, now_ms: u64) -> bool {
+    pub fn needs_quiet(&self, now_ms: u64, idle_ms: u64) -> bool {
+        let c = self.config;
         match self.state {
             State::Held { .. } | State::Breaking { .. } => true,
             State::Counting => {
                 let dt = self.last_tick.map_or(0, |t| now_ms.saturating_sub(t));
-                self.active_ms + dt.min(self.config.active_window_ms) >= self.config.interval_ms
+                let gain = if idle_ms < c.active_window_ms {
+                    dt.min(c.active_window_ms)
+                } else {
+                    0
+                };
+                self.active_ms + gain >= c.interval_ms
             }
             State::Snoozed { until } => now_ms >= until,
             State::Idle | State::Paused { .. } => false,
@@ -173,6 +185,7 @@ impl Scheduler {
     pub fn tick(&mut self, s: Sample) -> Option<Event> {
         let dt = self.last_tick.map_or(0, |t| s.now_ms.saturating_sub(t));
         self.last_tick = Some(s.now_ms);
+        self.last_active = s.idle_ms < self.config.active_window_ms;
         let c = self.config;
         // Sleep, hibernate or a stalled process: a gap this long means the user was away.
         let away = s.idle_ms >= c.idle_reset_ms || dt >= c.idle_reset_ms;
@@ -479,6 +492,25 @@ mod tests {
     }
 
     #[test]
+    fn stopping_just_before_due_does_not_tick_fast() {
+        let mut sim = Sim::new();
+        let interval = sim.s.config().interval_ms;
+        // Stop typing just under a minute before due: the last minute still counts, then
+        // the count stands still a few seconds short.
+        sim.run(interval - 58_000, 5_000, true);
+        sim.run(120_000, 5_000, false);
+        assert_eq!(sim.s.state, State::Counting);
+        let left = interval - sim.s.active_ms;
+        assert!(left > 0 && left < TICK_COUNTING_MS, "{left}");
+        // Away: a plain 5 s sleep and no question to Windows, not a burst of short ticks.
+        assert_eq!(sim.s.next_tick_ms(sim.now), TICK_COUNTING_MS);
+        let idle = sim.now - sim.last_input;
+        assert!(!sim.s.needs_quiet(sim.now + 5_000, idle + 5_000));
+        // Back: the next tick may make it due, so it asks.
+        assert!(sim.s.needs_quiet(sim.now + 5_000, 0));
+    }
+
+    #[test]
     fn skipping_the_quiet_check_never_changes_what_happens() {
         // A long, varied walk: typing and away, quiet on and off, snoozes, skips and pauses,
         // ticks from 50 ms to 2 minutes apart. Wherever `needs_quiet` says no, a tick that
@@ -506,6 +538,10 @@ mod tests {
                 1 => drop(s.skip()),
                 2 => drop(s.pause(Some(now + MIN))),
                 3 => s.resume(),
+                4 => s.set_config(Config {
+                    interval_ms: [MIN, 3 * MIN, 10 * MIN][next(3) as usize],
+                    ..config
+                }),
                 _ => {}
             }
             let quiet = next(4) == 0;
@@ -514,7 +550,7 @@ mod tests {
                 idle_ms: now - last_input,
                 quiet,
             };
-            if !s.needs_quiet(now) {
+            if !s.needs_quiet(now, now - last_input) {
                 skipped += 1;
                 let mut other = s.clone();
                 let a = s.tick(sample(false));

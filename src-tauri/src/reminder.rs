@@ -157,7 +157,8 @@ pub fn apply(app: &AppHandle, u: Update) {
             }
             send(app, &card, running(&u));
             if crate::perf_log() {
-                // From the tick that found the break due to the card being on screen.
+                // From the tick that found the break due (it is timed to land on the due
+                // time) to the call that shows the window returning.
                 let ms = crate::activity::now_ms().saturating_sub(u.now_ms);
                 eprintln!("perf card_shown_ms={ms} prepared={prepared}");
             }
@@ -299,26 +300,37 @@ fn show_without_focus(w: &tauri::WebviewWindow) -> tauri::Result<()> {
 fn close(app: &AppHandle, card: &mut Card) {
     if let Some(w) = current(app, card) {
         let _ = w.close();
+        if crate::perf_log() {
+            eprintln!("perf card_closed");
+        }
     }
     card.label = None;
 }
 
 fn close_later(app: &AppHandle, generation: u64) {
     let h = app.clone();
-    let _ = thread::Builder::new()
+    let spawned = thread::Builder::new()
         .name("card-close".into())
         .spawn(move || {
             thread::sleep(Duration::from_millis(PILL_MS));
-            let h2 = h.clone();
-            let _ = h.run_on_main_thread(move || {
-                let state = h2.state::<CardWindow>();
-                let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
-                if card.generation == generation {
-                    card.done = None;
-                    close(&h2, &mut card);
-                }
-            });
+            close_on_main(&h, generation);
         });
+    if spawned.is_err() {
+        // No thread for the delay: close now rather than leave the pill up.
+        close_on_main(app, generation);
+    }
+}
+
+fn close_on_main(app: &AppHandle, generation: u64) {
+    let h = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = h.state::<CardWindow>();
+        let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        if card.generation == generation {
+            card.done = None;
+            close(&h, &mut card);
+        }
+    });
 }
 
 // Commands for the card window only (capabilities/reminder.json). Async, so they run off the

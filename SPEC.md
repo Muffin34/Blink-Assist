@@ -201,6 +201,9 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 
 - Roughly 20–40 rows a day, so stats are computed by query. No rollup tables are needed.
 - Retention (default 1 year) is pruned once at startup.
+- How it is saved (M5): a `history` thread receives every engine update over a channel, so the scheduler and the UI thread never wait on the disk. A break is one insert when it ends. A stretch of activity (input within the last minute, gaps up to 70 s joined) is inserted when it starts; its end is saved every 5 minutes, when it closes, and on Quit. The Today page and the tray's *Today: N of M breaks taken* line read the totals back, using the open stretch's live end.
+- *Due* counts breaks that ended taken, skipped or missed. A snooze is logged but not counted on its own, because the same break returns. The longest stretch is split where a taken break ended, and where activity stopped.
+- A file that SQLite cannot read is renamed to `blink.db.damaged-<time>` and a fresh one started. If the database cannot be opened at all, reminders keep working without history.
 - "Longest stretch without a break" and "days in a row above 75% taken" are derived in `stats.rs`.
 - CSV export writes `breaks` and `active_spans` to a file the user picks. Delete wipes both tables.
 

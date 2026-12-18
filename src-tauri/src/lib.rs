@@ -218,7 +218,10 @@ mod version_tests {
             serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
         };
         assert_eq!(read("tauri.conf.json")["version"], "../package.json");
-        assert_eq!(read("../package.json")["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            read("../package.json")["version"],
+            env!("CARGO_PKG_VERSION")
+        );
     }
 }
 

@@ -105,6 +105,11 @@ impl Engine {
             .next_break_in_ms(activity::now_ms())
     }
 
+    /// Turns the fullscreen / game / presentation quiet rule on or off.
+    pub fn set_respect_fullscreen(&self, on: bool) {
+        lock(&self.shared.inner).respect_fullscreen = on;
+    }
+
     /// Runs a scheduler command, hands out its update and wakes the thread.
     pub fn command(&self, f: impl FnOnce(&mut Scheduler, u64) -> Option<Event>) {
         let mut g = lock(&self.shared.inner);

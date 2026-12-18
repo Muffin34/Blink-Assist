@@ -1,0 +1,328 @@
+//! The user's settings (SPEC.md 2 and 6): one validated struct, saved as one JSON value in
+//! the `settings` table. Anything the app window sends is checked here before it is used.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+use crate::scheduler::{Config, MIN, SEC};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    System,
+    Day,
+    Night,
+    Scheduled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Retention {
+    #[serde(rename = "90d")]
+    Days90,
+    #[serde(rename = "1y")]
+    Year,
+    #[serde(rename = "forever")]
+    Forever,
+}
+
+impl Retention {
+    pub fn ms(self) -> Option<u64> {
+        const DAY: u64 = 24 * 60 * MIN;
+        match self {
+            Retention::Days90 => Some(90 * DAY),
+            Retention::Year => Some(365 * DAY),
+            Retention::Forever => None,
+        }
+    }
+}
+
+/// Field names match `src/lib/api/types.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Settings {
+    pub interval_min: u32,
+    pub break_sec: u32,
+    pub idle_reset_min: u32,
+    pub snooze_min: u32,
+    pub pause_on_input: bool,
+    pub respect_fullscreen: bool,
+    pub appearance: Appearance,
+    /// "HH:MM", 24-hour.
+    pub night_start: String,
+    pub night_end: String,
+    pub chime: bool,
+    pub retention: Retention,
+    /// The first-run Welcome window has been seen.
+    pub welcomed: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            interval_min: 20,
+            break_sec: 20,
+            idle_reset_min: 5,
+            snooze_min: 5,
+            pause_on_input: true,
+            respect_fullscreen: true,
+            appearance: Appearance::System,
+            night_start: "19:00".into(),
+            night_end: "07:00".into(),
+            chime: false,
+            retention: Retention::Year,
+            welcomed: false,
+        }
+    }
+}
+
+/// Allowed ranges, shown in the Settings page too.
+pub const INTERVAL_MIN: (u32, u32) = (5, 120);
+pub const BREAK_SEC: (u32, u32) = (5, 120);
+pub const IDLE_RESET_MIN: (u32, u32) = (1, 60);
+pub const SNOOZE_MIN: (u32, u32) = (1, 60);
+
+fn in_range(name: &str, v: u32, (lo, hi): (u32, u32)) -> Result<(), String> {
+    if (lo..=hi).contains(&v) {
+        Ok(())
+    } else {
+        Err(format!("{name} must be between {lo} and {hi}"))
+    }
+}
+
+fn is_hhmm(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 5
+        && b[2] == b':'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 2 || c.is_ascii_digit())
+        && s[..2].parse::<u32>().is_ok_and(|h| h < 24)
+        && s[3..].parse::<u32>().is_ok_and(|m| m < 60)
+}
+
+impl Settings {
+    pub fn validate(&self) -> Result<(), String> {
+        in_range("Remind me after", self.interval_min, INTERVAL_MIN)?;
+        in_range("Look away for", self.break_sec, BREAK_SEC)?;
+        in_range(
+            "Count me as away after",
+            self.idle_reset_min,
+            IDLE_RESET_MIN,
+        )?;
+        in_range("Snooze for", self.snooze_min, SNOOZE_MIN)?;
+        if !is_hhmm(&self.night_start) || !is_hhmm(&self.night_end) {
+            return Err("Night hours must be times like 19:00".into());
+        }
+        Ok(())
+    }
+
+    /// The reminder timings and quiet rule back to 20-20-20; looks and data stay.
+    pub fn with_reminder_defaults(&self) -> Self {
+        let d = Self::default();
+        Self {
+            interval_min: d.interval_min,
+            break_sec: d.break_sec,
+            idle_reset_min: d.idle_reset_min,
+            snooze_min: d.snooze_min,
+            pause_on_input: d.pause_on_input,
+            respect_fullscreen: d.respect_fullscreen,
+            ..self.clone()
+        }
+    }
+
+    /// The scheduler's config, keeping its fixed rules (SPEC.md 2) as they are.
+    pub fn config(&self, base: Config) -> Config {
+        Config {
+            interval_ms: u64::from(self.interval_min) * MIN,
+            break_ms: u64::from(self.break_sec) * SEC,
+            idle_reset_ms: u64::from(self.idle_reset_min) * MIN,
+            snooze_ms: u64::from(self.snooze_min) * MIN,
+            pause_on_input: self.pause_on_input,
+            ..base
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// Reads saved settings. Unknown, missing or out-of-range values fall back to the
+    /// defaults field by field, so an older or damaged value never stops the app.
+    pub fn from_json(s: &str) -> Self {
+        let d = Self::default();
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(s) else {
+            return d;
+        };
+        let field = |k: &str| v.get(k).cloned();
+        let num = |k: &str, def: u32, r: (u32, u32)| {
+            field(k)
+                .and_then(|x| x.as_u64())
+                .and_then(|x| u32::try_from(x).ok())
+                .filter(|x| (r.0..=r.1).contains(x))
+                .unwrap_or(def)
+        };
+        let flag = |k: &str, def: bool| field(k).and_then(|x| x.as_bool()).unwrap_or(def);
+        let time = |k: &str, def: &str| {
+            field(k)
+                .and_then(|x| x.as_str().map(str::to_owned))
+                .filter(|t| is_hhmm(t))
+                .unwrap_or_else(|| def.to_owned())
+        };
+        Self {
+            interval_min: num("intervalMin", d.interval_min, INTERVAL_MIN),
+            break_sec: num("breakSec", d.break_sec, BREAK_SEC),
+            idle_reset_min: num("idleResetMin", d.idle_reset_min, IDLE_RESET_MIN),
+            snooze_min: num("snoozeMin", d.snooze_min, SNOOZE_MIN),
+            pause_on_input: flag("pauseOnInput", d.pause_on_input),
+            respect_fullscreen: flag("respectFullscreen", d.respect_fullscreen),
+            appearance: field("appearance")
+                .and_then(|x| serde_json::from_value(x).ok())
+                .unwrap_or(d.appearance),
+            night_start: time("nightStart", &d.night_start),
+            night_end: time("nightEnd", &d.night_end),
+            chime: flag("chime", d.chime),
+            retention: field("retention")
+                .and_then(|x| serde_json::from_value(x).ok())
+                .unwrap_or(d.retention),
+            welcomed: flag("welcomed", d.welcomed),
+        }
+    }
+}
+
+/// The settings in use, shared by the commands, the card and the tray.
+#[derive(Default)]
+pub struct SettingsState(Mutex<Settings>);
+
+impl SettingsState {
+    pub fn get(&self) -> Settings {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    pub fn set(&self, s: Settings) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = s;
+    }
+}
+
+fn minutes(hhmm: &str) -> Option<u64> {
+    is_hhmm(hhmm)
+        .then(|| hhmm[..2].parse::<u64>().unwrap_or(0) * 60 + hhmm[3..].parse::<u64>().unwrap_or(0))
+}
+
+impl Settings {
+    /// Night or day for the card, from the Appearance setting. `None` means follow Windows,
+    /// which the card's webview reads by itself. Matches `resolveTheme` in `src/lib/theme.ts`.
+    pub fn night(&self, ms_since_midnight: u64) -> Option<bool> {
+        match self.appearance {
+            Appearance::System => None,
+            Appearance::Day => Some(false),
+            Appearance::Night => Some(true),
+            Appearance::Scheduled => {
+                let (Some(start), Some(end)) =
+                    (minutes(&self.night_start), minutes(&self.night_end))
+                else {
+                    return Some(false);
+                };
+                let t = ms_since_midnight / MIN;
+                Some(if start == end {
+                    false
+                } else if start < end {
+                    t >= start && t < end
+                } else {
+                    t >= start || t < end
+                })
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn scheduled_night_crosses_midnight() {
+        let s = Settings {
+            appearance: Appearance::Scheduled,
+            ..Settings::default()
+        };
+        let at = |h: u64, m: u64| s.night((h * 60 + m) * MIN);
+        assert_eq!(at(18, 59), Some(false));
+        assert_eq!(at(19, 0), Some(true));
+        assert_eq!(at(2, 0), Some(true));
+        assert_eq!(at(7, 0), Some(false));
+        assert_eq!(Settings::default().night(0), None);
+    }
+
+    use super::*;
+
+    #[test]
+    fn defaults_are_20_20_20_and_valid() {
+        let s = Settings::default();
+        assert!(s.validate().is_ok());
+        let c = s.config(Config::default());
+        assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn out_of_range_values_are_refused() {
+        let bad = |f: fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            s.validate().is_err()
+        };
+        assert!(bad(|s| s.interval_min = 0));
+        assert!(bad(|s| s.interval_min = 121));
+        assert!(bad(|s| s.break_sec = 4));
+        assert!(bad(|s| s.idle_reset_min = 0));
+        assert!(bad(|s| s.snooze_min = 61));
+        assert!(bad(|s| s.night_start = "24:00".into()));
+        assert!(bad(|s| s.night_end = "7:00".into()));
+        assert!(bad(|s| s.night_end = "07:0a".into()));
+        assert!(!bad(|s| s.night_start = "23:59".into()));
+    }
+
+    #[test]
+    fn json_uses_the_frontend_names_and_round_trips() {
+        let s = Settings::default();
+        let v: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+        assert_eq!(v["intervalMin"], 20);
+        assert_eq!(v["appearance"], "system");
+        assert_eq!(v["retention"], "1y");
+        assert_eq!(Settings::from_json(&s.to_json()), s);
+    }
+
+    #[test]
+    fn unknown_fields_are_refused_from_the_window() {
+        let mut v: serde_json::Value =
+            serde_json::from_str(&Settings::default().to_json()).unwrap();
+        v["sneaky"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<Settings>(v).is_err());
+    }
+
+    #[test]
+    fn damaged_saved_values_fall_back_field_by_field() {
+        let s = Settings::from_json(
+            r#"{"intervalMin":30,"breakSec":99999,"appearance":"purple","nightStart":"x","chime":true}"#,
+        );
+        assert_eq!(s.interval_min, 30);
+        assert_eq!(s.break_sec, 20);
+        assert_eq!(s.appearance, Appearance::System);
+        assert_eq!(s.night_start, "19:00");
+        assert!(s.chime);
+        assert_eq!(Settings::from_json("not json"), Settings::default());
+    }
+
+    #[test]
+    fn restoring_defaults_keeps_looks_and_data_choices() {
+        let s = Settings {
+            interval_min: 45,
+            appearance: Appearance::Night,
+            retention: Retention::Forever,
+            welcomed: true,
+            ..Settings::default()
+        };
+        let r = s.with_reminder_defaults();
+        assert_eq!(r.interval_min, 20);
+        assert_eq!(r.appearance, Appearance::Night);
+        assert_eq!(r.retention, Retention::Forever);
+        assert!(r.welcomed);
+    }
+}

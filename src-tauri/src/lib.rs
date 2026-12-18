@@ -2,10 +2,12 @@ pub mod activity;
 mod app_window;
 mod commands;
 mod engine;
+mod export;
 mod history;
 mod recorder;
 mod reminder;
 pub mod scheduler;
+mod settings;
 mod stats;
 mod status;
 mod store;
@@ -26,17 +28,29 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
         ))
+        // The native save dialog for the CSV export, called from Rust only.
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_today,
             app_window::take_requested_page,
             reminder::reminder_snooze,
             reminder::reminder_skip,
-            reminder::reminder_state
+            reminder::reminder_state,
+            commands::get_history,
+            commands::get_settings,
+            commands::set_settings,
+            commands::restore_defaults,
+            commands::set_start_with_windows,
+            commands::export_csv,
+            commands::delete_history,
+            commands::finish_welcome,
+            commands::take_break_now
         ])
         .setup(|app| {
             app.manage(app_window::RequestedPage::default());
             app.manage(reminder::CardWindow::default());
             app.manage(ui::UiQueue::default());
+            app.manage(settings::SettingsState::default());
             tray::create(app.handle())?;
             let history = open_history(app.handle());
             app.manage(history::HistoryState(history.clone()));
@@ -49,20 +63,6 @@ pub fn run() {
                     h.record(u);
                 }
             });
-            // Debug builds only: BLINK_DEBUG_INTERVAL_S=10 makes a card come every 10 s of use,
-            // for trying the card without waiting 20 minutes. Release builds ignore it.
-            #[cfg(debug_assertions)]
-            if let Some(secs) = std::env::var("BLINK_DEBUG_INTERVAL_S")
-                .ok()
-                .and_then(|v| v.parse::<u64>().ok())
-            {
-                engine.command(|s, _| {
-                    let mut c = s.config();
-                    c.interval_ms = secs.max(1) * 1000;
-                    s.set_config(c);
-                    None
-                });
-            }
             app.manage(engine);
             Ok(())
         })
@@ -93,11 +93,28 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
         .ok()?
         .join("BlinkAssist")
         .join("blink.db");
+    // The saved settings arrive from the history thread once the file is open. They are
+    // applied on the UI thread, after setup has finished managing the engine.
+    let ready = app.clone();
+    let on_ready = move |s: settings::Settings| {
+        let app = ready.clone();
+        let _ = ready.run_on_main_thread(move || {
+            let first_run = !s.welcomed;
+            commands::apply_settings(&app, s, false);
+            if first_run {
+                // SPEC.md 4: Start with Windows is on unless the user turns it off.
+                tray::set_autostart(&app, true);
+                let _ = app_window::show_welcome(&app);
+            }
+        });
+    };
     let handle = app.clone();
     let on_change = move |t: stats::DayTotals| {
         let line = history::today_line(&t);
         let h = handle.clone();
         let _ = handle.run_on_main_thread(move || tray::set_today(&h, line));
     };
-    Some(std::sync::Arc::new(history::History::open(path, on_change)))
+    Some(std::sync::Arc::new(history::History::open(
+        path, on_ready, on_change,
+    )))
 }

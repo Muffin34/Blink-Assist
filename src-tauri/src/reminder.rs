@@ -18,6 +18,8 @@ use tauri::{
 
 use crate::engine::{Engine, Update};
 use crate::scheduler::{Config, Event, Outcome, State as SchedState, MIN};
+use crate::settings::SettingsState;
+use crate::status;
 
 /// Card windows are labelled "reminder-1", "reminder-2"... (see `Card::label`).
 const LABEL: &str = "reminder";
@@ -56,6 +58,10 @@ pub struct CardState {
     pub paused: bool,
     pub outcome: Option<CardOutcome>,
     pub next_minutes: u64,
+    /// Day or night from the Appearance setting; `None` follows Windows.
+    pub night: Option<bool>,
+    /// Play the soft chime when the card appears.
+    pub chime: bool,
 }
 
 /// The running card, if a break is on.
@@ -72,6 +78,8 @@ pub fn running(u: &Update) -> Option<CardState> {
             paused,
             outcome: None,
             next_minutes: u.config.interval_ms.div_ceil(MIN),
+            night: None,
+            chime: false,
         }),
         _ => None,
     }
@@ -93,6 +101,8 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         paused: false,
         outcome: Some(o),
         next_minutes: next.div_ceil(MIN),
+        night: None,
+        chime: false,
     })
 }
 
@@ -188,7 +198,17 @@ fn current(app: &AppHandle, card: &Card) -> Option<tauri::WebviewWindow> {
 
 fn send(app: &AppHandle, card: &Card, state: Option<CardState>) {
     if let (Some(s), Some(label)) = (state, card.label.as_deref()) {
-        let _ = app.emit_to(label, "reminder", s);
+        let _ = app.emit_to(label, "reminder", with_look(app, s));
+    }
+}
+
+/// Adds the look the user chose (SPEC.md 10: the card follows the Appearance setting).
+fn with_look(app: &AppHandle, s: CardState) -> CardState {
+    let settings = app.state::<SettingsState>().get();
+    CardState {
+        night: settings.night(status::local_ms_since_midnight()),
+        chime: settings.chime,
+        ..s
     }
 }
 
@@ -309,11 +329,14 @@ pub async fn reminder_skip(engine: State<'_, Engine>) -> Result<(), ()> {
 /// The current card, for a window that has just loaded and may have missed an update.
 #[tauri::command]
 pub async fn reminder_state(
+    app: AppHandle,
     engine: State<'_, Engine>,
     card: State<'_, CardWindow>,
 ) -> Result<Option<CardState>, ()> {
     let done = card.0.lock().unwrap_or_else(|e| e.into_inner()).done;
-    Ok(done.or_else(|| running(&engine.snapshot())))
+    Ok(done
+        .or_else(|| running(&engine.snapshot()))
+        .map(|s| with_look(&app, s)))
 }
 
 #[cfg(test)]
@@ -424,7 +447,9 @@ mod tests {
             keys,
             [
                 "breakMs",
+                "chime",
                 "nextMinutes",
+                "night",
                 "outcome",
                 "paused",
                 "phase",

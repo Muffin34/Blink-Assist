@@ -81,6 +81,58 @@ pub fn day_totals(
     totals
 }
 
+pub const DAY_MS: u64 = 24 * 60 * MIN;
+
+impl DayTotals {
+    /// A good day for the eyes: three in four breaks taken, or better (SPEC.md 4).
+    pub fn is_good(&self) -> bool {
+        self.due > 0 && self.taken * 4 >= self.due * 3
+    }
+}
+
+/// Totals for `n` days in a row, the first starting at `first_start`. `breaks` must be
+/// sorted by `due_at` (as the store returns them).
+pub fn per_day(
+    first_start: u64,
+    n: usize,
+    breaks: &[BreakRec],
+    spans: &[SpanRec],
+) -> Vec<DayTotals> {
+    (0..n as u64)
+        .map(|i| {
+            let start = first_start + i * DAY_MS;
+            let end = start + DAY_MS;
+            // A day only needs its own breaks, and the day before's for cutting stretches.
+            let lo = breaks.partition_point(|b| b.due_at < start.saturating_sub(DAY_MS));
+            let hi = breaks.partition_point(|b| b.due_at < end);
+            let near: Vec<&SpanRec> = spans
+                .iter()
+                .filter(|s| s.start < end && s.end > start)
+                .collect();
+            let near: Vec<SpanRec> = near.into_iter().copied().collect();
+            day_totals(start, end, &breaks[lo..hi], &near)
+        })
+        .collect()
+}
+
+/// Good days in a row, counting back from the last day. Days without any breaks due (a
+/// weekend away) neither count nor end the streak, and today only counts once it is good,
+/// since it is not over yet.
+pub fn streak(days: &[DayTotals]) -> u32 {
+    let mut n = 0;
+    for (i, d) in days.iter().rev().enumerate() {
+        if d.due == 0 {
+            continue;
+        }
+        if d.is_good() {
+            n += 1;
+        } else if i > 0 {
+            break;
+        }
+    }
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +204,61 @@ mod tests {
     fn breaks_outside_the_day_do_not_count() {
         let t = day_totals(D0, D0 + DAY, &[b(24 * 60 + 5, BreakOutcome::Taken)], &[]);
         assert_eq!(t, DayTotals::default());
+    }
+
+    fn totals(taken: u32, due: u32) -> DayTotals {
+        DayTotals {
+            taken,
+            due,
+            ..DayTotals::default()
+        }
+    }
+
+    #[test]
+    fn three_in_four_is_a_good_day() {
+        assert!(totals(3, 4).is_good());
+        assert!(!totals(2, 4).is_good());
+        assert!(!totals(0, 0).is_good());
+    }
+
+    #[test]
+    fn the_streak_skips_empty_days_and_waits_for_today() {
+        let days = [
+            totals(4, 4),
+            totals(1, 4),
+            totals(4, 4),
+            totals(0, 0),
+            totals(3, 4),
+            totals(0, 2),
+        ];
+        // Today (0 of 2 so far) does not end it; the weekend is skipped; the bad day ends it.
+        assert_eq!(streak(&days), 2);
+        assert_eq!(streak(&[totals(4, 4)]), 1);
+        assert_eq!(streak(&[]), 0);
+    }
+
+    #[test]
+    fn per_day_splits_rows_by_day() {
+        let b = |due: u64, outcome| BreakRec {
+            due_at: due,
+            ended_at: due + 20_000,
+            outcome,
+        };
+        let breaks = [
+            b(DAY_MS + 1_000, BreakOutcome::Taken),
+            b(2 * DAY_MS + 1_000, BreakOutcome::Skipped),
+            b(2 * DAY_MS + 9_000, BreakOutcome::Taken),
+        ];
+        let spans = [SpanRec {
+            start: 2 * DAY_MS - 10 * MIN,
+            end: 2 * DAY_MS + 10 * MIN,
+        }];
+        let days = per_day(0, 3, &breaks, &spans);
+        assert_eq!(days.len(), 3);
+        assert_eq!((days[0].taken, days[0].due), (0, 0));
+        assert_eq!((days[1].taken, days[1].due), (1, 1));
+        assert_eq!((days[2].taken, days[2].due), (1, 2));
+        assert_eq!(days[1].screen_ms, 10 * MIN);
+        assert_eq!(days[2].screen_ms, 10 * MIN);
     }
 }

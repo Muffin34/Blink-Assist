@@ -8,6 +8,15 @@ fn main() {
             "reminder_snooze",
             "reminder_skip",
             "reminder_state",
+            "get_history",
+            "get_settings",
+            "set_settings",
+            "restore_defaults",
+            "set_start_with_windows",
+            "export_csv",
+            "delete_history",
+            "finish_welcome",
+            "take_break_now",
         ]),
     ))
     .expect("failed to run tauri-build");

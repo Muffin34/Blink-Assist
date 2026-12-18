@@ -13,6 +13,7 @@ use crate::stats::{BreakRec, SpanRec};
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_init.sql")];
 
 /// Rows older than this are deleted at startup (SPEC.md 6: one year).
+#[cfg(test)]
 pub const RETENTION_MS: u64 = 365 * 24 * 60 * 60 * 1000;
 
 pub struct Store {
@@ -226,9 +227,9 @@ impl Store {
     /// Deletes rows older than the retention. The cutoff counts back from the newest row
     /// when the clock reads later than that, so a clock that is wrong at startup (a year
     /// ahead before time sync) cannot wipe the history.
-    pub fn prune_old(&self, now: u64) -> Result<usize, rusqlite::Error> {
+    pub fn prune_old(&self, now: u64, keep_ms: u64) -> Result<usize, rusqlite::Error> {
         let reference = self.newest_ms()?.map_or(now, |n| n.min(now));
-        self.prune(reference.saturating_sub(RETENTION_MS))
+        self.prune(reference.saturating_sub(keep_ms))
     }
 
     /// Moves the write-ahead log into the main file, e.g. on quit, so the file on disk is
@@ -249,6 +250,72 @@ impl Store {
             params![ms(before)],
         )?;
         Ok(b + s)
+    }
+
+    /// A saved setting's value (SPEC.md 6: a JSON value per key).
+    pub fn setting(&self, key: &str) -> Result<Option<String>, rusqlite::Error> {
+        self.conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), rusqlite::Error> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes every break and stretch of screen time, then rewrites the file so the
+    /// deleted rows are gone from the disk too, not just marked free. Settings stay.
+    pub fn delete_history(&mut self) -> Result<(), rusqlite::Error> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM breaks", [])?;
+        tx.execute("DELETE FROM active_spans", [])?;
+        tx.commit()?;
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        self.conn.execute_batch("VACUUM")?;
+        Ok(())
+    }
+
+    /// Every break, oldest first, for the CSV export.
+    pub fn all_breaks(&self) -> Result<Vec<BreakRow>, rusqlite::Error> {
+        let mut st = self.conn.prepare(
+            "SELECT due_at, shown_at, ended_at, outcome, held_ms, paused_ms
+             FROM breaks ORDER BY due_at",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (due, shown, ended, outcome, held, paused) = row?;
+            if let Some(outcome) = outcome_from(&outcome) {
+                out.push(BreakRow {
+                    due_at: unms(due),
+                    shown_at: shown.map(unms),
+                    ended_at: unms(ended),
+                    outcome,
+                    held_ms: unms(held),
+                    paused_ms: unms(paused),
+                });
+            }
+        }
+        Ok(out)
     }
 
     /// Breaks that overlap `[from, to)`: due in it, or ended in it.
@@ -417,7 +484,11 @@ mod tests {
         s.insert_break(&row(10_000_000, BreakOutcome::Taken))
             .unwrap();
         // The clock reads two years after the newest row.
-        assert_eq!(s.prune_old(10_000_000 + 2 * RETENTION_MS).unwrap(), 0);
+        assert_eq!(
+            s.prune_old(10_000_000 + 2 * RETENTION_MS, RETENTION_MS)
+                .unwrap(),
+            0
+        );
         assert_eq!(s.breaks_between(0, u64::MAX / 2).unwrap().len(), 1);
         // A row more than a year older than the newest one still goes.
         s.insert_break(&row(
@@ -425,7 +496,11 @@ mod tests {
             BreakOutcome::Taken,
         ))
         .unwrap();
-        assert_eq!(s.prune_old(10_000_000 + 2 * RETENTION_MS).unwrap(), 1);
+        assert_eq!(
+            s.prune_old(10_000_000 + 2 * RETENTION_MS, RETENTION_MS)
+                .unwrap(),
+            1
+        );
     }
 
     #[test]
@@ -483,6 +558,36 @@ mod tests {
             )
         );
         assert!(s.spans_between(70_000, 100_000).unwrap().is_empty());
+    }
+
+    #[test]
+    fn settings_are_saved_by_key() {
+        let s = Store::open_in_memory().unwrap();
+        assert_eq!(s.setting("app").unwrap(), None);
+        s.set_setting("app", "{\"a\":1}").unwrap();
+        s.set_setting("app", "{\"a\":2}").unwrap();
+        assert_eq!(s.setting("app").unwrap().as_deref(), Some("{\"a\":2}"));
+    }
+
+    #[test]
+    fn delete_history_removes_rows_and_keeps_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&dir.path().join("blink.db")).unwrap();
+        s.insert_break(&row(1_000, BreakOutcome::Taken)).unwrap();
+        s.insert_span(1_000, 2_000).unwrap();
+        s.set_setting("app", "{}").unwrap();
+        s.delete_history().unwrap();
+        assert!(s.all_breaks().unwrap().is_empty());
+        assert!(s.spans_between(0, u64::MAX / 2).unwrap().is_empty());
+        assert_eq!(s.setting("app").unwrap().as_deref(), Some("{}"));
+    }
+
+    #[test]
+    fn all_breaks_keep_every_field() {
+        let s = Store::open_in_memory().unwrap();
+        let r = row(1_000, BreakOutcome::Snoozed);
+        s.insert_break(&r).unwrap();
+        assert_eq!(s.all_breaks().unwrap(), [r]);
     }
 
     #[test]

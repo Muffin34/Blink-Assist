@@ -11,16 +11,26 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::engine::Update;
+use crate::export;
 use crate::recorder::{Recorder, Write, FLUSH_MS};
-use crate::stats::{self, DayTotals};
+use crate::settings::Settings;
+use crate::stats::DAY_MS;
+use crate::stats::{self, BreakRec, DayTotals, SpanRec};
 use crate::store::Store;
-
-const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 enum Msg {
     Update(Update, u64),
     Flush(SyncSender<()>),
+    SaveSettings(Settings),
+    Delete(SyncSender<bool>),
+    Export(PathBuf, SyncSender<Result<(), String>>),
 }
+
+/// The key the settings are saved under.
+const SETTINGS_KEY: &str = "app";
+
+/// How long the window waits for the history thread before giving up.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The open stretch: its row id and its newest end, which is saved only every few minutes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -75,11 +85,29 @@ impl History {
     /// deletes rows past the retention, then saves updates. If the file cannot be opened
     /// the app keeps running without history. `on_change` is called (on that thread) with
     /// today's totals at start, whenever a break is saved, and when the day changes.
-    pub fn open(path: PathBuf, on_change: impl Fn(DayTotals) + Send + 'static) -> Self {
+    ///
+    /// `on_ready` gets the saved settings once the file is open (the defaults if it could
+    /// not be), so the app can apply them; until then it runs on the defaults.
+    pub fn open(
+        path: PathBuf,
+        on_ready: impl FnOnce(Settings) + Send + 'static,
+        on_change: impl Fn(DayTotals) + Send + 'static,
+    ) -> Self {
         Self::start(
             move || {
-                let store = Store::open(&path).ok()?;
-                let _ = store.prune_old(wall_now_ms());
+                let Ok(store) = Store::open(&path) else {
+                    on_ready(Settings::default());
+                    return None;
+                };
+                let settings = store
+                    .setting(SETTINGS_KEY)
+                    .ok()
+                    .flatten()
+                    .map_or_else(Settings::default, |s| Settings::from_json(&s));
+                if let Some(keep) = settings.retention.ms() {
+                    let _ = store.prune_old(wall_now_ms(), keep);
+                }
+                on_ready(settings);
                 Some(store)
             },
             system_clock,
@@ -126,34 +154,80 @@ impl History {
     }
 
     /// Totals for the local day containing `wall`.
+    #[cfg(test)]
     pub fn today(&self, wall: u64, ms_since_midnight: u64) -> DayTotals {
         totals(&self.shared, wall, ms_since_midnight)
     }
+
+    /// Today's rows, for the day timeline: the day's start, its breaks and its stretches.
+    pub fn today_rows(
+        &self,
+        wall: u64,
+        ms_since_midnight: u64,
+    ) -> (u64, Vec<BreakRec>, Vec<SpanRec>) {
+        let (from, to) = day_bounds(wall, ms_since_midnight);
+        let (breaks, spans) = rows(&self.shared, from, to);
+        (from, breaks, spans)
+    }
+
+    /// Totals for the last `n` local days, oldest first; the last is today.
+    pub fn days(&self, wall: u64, ms_since_midnight: u64, n: usize) -> Vec<DayTotals> {
+        let today = day_bounds(wall, ms_since_midnight).0;
+        let first = today.saturating_sub(DAY_MS * (n.max(1) as u64 - 1));
+        let (breaks, spans) = rows(&self.shared, first.saturating_sub(DAY_MS), today + DAY_MS);
+        stats::per_day(first, n, &breaks, &spans)
+    }
+
+    /// Saves the settings (and prunes now if the retention got shorter). Never blocks.
+    pub fn save_settings(&self, s: Settings) {
+        let _ = lock(&self.tx).send(Msg::SaveSettings(s));
+    }
+
+    /// Deletes all history. True once it is gone.
+    pub fn delete_all(&self) -> bool {
+        let (tx, rx) = mpsc::sync_channel(1);
+        lock(&self.tx).send(Msg::Delete(tx)).is_ok()
+            && rx.recv_timeout(REPLY_TIMEOUT).unwrap_or(false)
+    }
+
+    /// Writes every row as CSV to `path` (chosen by the user in the save dialog).
+    pub fn export(&self, path: PathBuf) -> Result<(), String> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        lock(&self.tx)
+            .send(Msg::Export(path, tx))
+            .map_err(|_| "History isn't available.".to_string())?;
+        rx.recv_timeout(REPLY_TIMEOUT)
+            .map_err(|_| "Saving took too long.".to_string())?
+    }
 }
 
-fn totals(shared: &Shared, wall: u64, ms_since_midnight: u64) -> DayTotals {
-    let (from, to) = day_bounds(wall, ms_since_midnight);
+/// The rows overlapping `[from, to)`, with the open stretch's live end merged in.
+fn rows(shared: &Shared, from: u64, to: u64) -> (Vec<BreakRec>, Vec<SpanRec>) {
     let live = *lock(&shared.live);
     let guard = lock(&shared.store);
     let Some(store) = guard.as_ref() else {
-        return DayTotals::default();
+        return (Vec::new(), Vec::new());
     };
     let breaks = store.breaks_between(from, to).unwrap_or_default();
     // The open stretch's saved end can lag its live end by up to 5 minutes, so look back
     // that far: a stretch running past midnight still counts towards the new day.
-    let spans: Vec<_> = store
+    let spans = store
         .spans_between(from.saturating_sub(2 * FLUSH_MS), to)
         .unwrap_or_default()
         .into_iter()
         .map(|(id, mut s)| {
-            // The open stretch's end on disk lags by up to 5 minutes; use the live one.
             if Some(id) == live.id {
                 s.end = s.end.max(live.end);
             }
             s
         })
         .collect();
-    drop(guard);
+    (breaks, spans)
+}
+
+fn totals(shared: &Shared, wall: u64, ms_since_midnight: u64) -> DayTotals {
+    let (from, to) = day_bounds(wall, ms_since_midnight);
+    let (breaks, spans) = rows(shared, from, to);
     // A stretch still open, whose start is before today, is clipped by `day_totals`.
     stats::day_totals(from, to, &breaks, &spans)
 }
@@ -183,6 +257,29 @@ fn run(shared: &Shared, rx: &Receiver<Msg>, clock: Clock, on_change: &dyn Fn(Day
         let (writes, done) = match msg {
             Msg::Update(u, wall) => (rec.on_update(&u, wall), None),
             Msg::Flush(done) => (rec.flush(), Some(done)),
+            Msg::SaveSettings(settings) => {
+                save_settings(shared, &settings);
+                continue;
+            }
+            Msg::Delete(done) => {
+                // Forget the open stretch too, so nothing deleted is written back.
+                rec = Recorder::default();
+                *lock(&shared.live) = Live::default();
+                let ok = lock(&shared.store)
+                    .as_mut()
+                    .is_some_and(|s| s.delete_history().is_ok());
+                report(true);
+                let _ = done.send(ok);
+                continue;
+            }
+            Msg::Export(path, done) => {
+                // Save the open stretch first so the file includes it.
+                for w in rec.flush() {
+                    apply(shared, w);
+                }
+                let _ = done.send(export_to(shared, &path));
+                continue;
+            }
         };
         let mut saved_break = false;
         for w in writes {
@@ -201,6 +298,33 @@ fn run(shared: &Shared, rx: &Receiver<Msg>, clock: Clock, on_change: &dyn Fn(Day
             let _ = done.send(());
         }
     }
+}
+
+fn save_settings(shared: &Shared, settings: &Settings) {
+    let guard = lock(&shared.store);
+    let Some(store) = guard.as_ref() else {
+        return;
+    };
+    let _ = store.set_setting(SETTINGS_KEY, &settings.to_json());
+    if let Some(keep) = settings.retention.ms() {
+        let _ = store.prune_old(wall_now_ms(), keep);
+    }
+}
+
+fn export_to(shared: &Shared, path: &std::path::Path) -> Result<(), String> {
+    let text = {
+        let guard = lock(&shared.store);
+        let store = guard.as_ref().ok_or("History isn't available.")?;
+        let breaks = store.all_breaks().map_err(|e| e.to_string())?;
+        let spans: Vec<SpanRec> = store
+            .spans_between(0, i64::MAX as u64)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(_, s)| s)
+            .collect();
+        export::csv(&breaks, &spans)
+    };
+    std::fs::write(path, text).map_err(|e| format!("Couldn't save the file: {e}"))
 }
 
 /// Writes one row. A failed write is dropped: history is a convenience and must never stop

@@ -193,12 +193,17 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 /// Writes or removes the per-user Run key (no admin rights), then shows the real result.
 fn toggle_autostart(app: &AppHandle) {
+    let on = app.autolaunch().is_enabled().unwrap_or(false);
+    set_autostart(app, !on);
+}
+
+/// Turns Start with Windows on or off, ticks the menu to match, and returns the real state.
+pub fn set_autostart(app: &AppHandle, on: bool) -> bool {
     let launcher = app.autolaunch();
-    let on = launcher.is_enabled().unwrap_or(false);
     let _ = if on {
-        launcher.disable()
-    } else {
         launcher.enable()
+    } else {
+        launcher.disable()
     };
     let now_on = launcher.is_enabled().unwrap_or(false);
     let state = app.state::<TrayState>();
@@ -206,4 +211,5 @@ fn toggle_autostart(app: &AppHandle) {
     if let Some(shown) = guard.as_ref() {
         let _ = shown.autostart_item.set_checked(now_on);
     }
+    now_on
 }

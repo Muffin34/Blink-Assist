@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 pub const APP_LABEL: &str = "app";
+pub const WELCOME_LABEL: &str = "welcome";
 
 /// The dashboard page to open on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,5 +59,25 @@ pub fn show_app(app: &AppHandle, page: Page) -> tauri::Result<()> {
         .decorations(false)
         .center()
         .build()?;
+    Ok(())
+}
+
+/// The first-run Welcome (SPEC.md 4): a small window, shown once.
+pub fn show_welcome(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(WELCOME_LABEL) {
+        window.set_focus()?;
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(
+        app,
+        WELCOME_LABEL,
+        WebviewUrl::App("src/windows/app/index.html#welcome".into()),
+    )
+    .title("Welcome to Blink Assist")
+    .inner_size(480.0, 500.0)
+    .resizable(false)
+    .decorations(false)
+    .center()
+    .build()?;
     Ok(())
 }

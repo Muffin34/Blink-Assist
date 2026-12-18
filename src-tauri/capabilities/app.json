@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-window",
-  "description": "The dashboard window: read today's totals, use its own title-bar buttons, and hear which page the tray asked for. Nothing else.",
+  "description": "The dashboard and the first-run Welcome: read today's totals and history, change settings, export or delete history, use their own title-bar buttons, and hear which page the tray asked for. Nothing else.",
   "windows": [
-    "app"
+    "app",
+    "welcome"
   ],
   "permissions": [
     "core:window:allow-minimize",
@@ -13,6 +14,15 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-get-today",
-    "allow-take-requested-page"
+    "allow-take-requested-page",
+    "allow-get-history",
+    "allow-get-settings",
+    "allow-set-settings",
+    "allow-restore-defaults",
+    "allow-set-start-with-windows",
+    "allow-export-csv",
+    "allow-delete-history",
+    "allow-finish-welcome",
+    "allow-take-break-now"
   ]
 }

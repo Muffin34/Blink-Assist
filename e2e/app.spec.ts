@@ -170,3 +170,11 @@ test('missed breaks and days without breaks have their own legend entries', asyn
   await expect(page.getByText('No breaks due')).toBeVisible();
   await expect(page.locator('.cell.quiet')).toHaveCount(1);
 });
+
+test('checking for updates happens only on click and says what it found', async ({ page }) => {
+  await page.goto('/src/windows/app/index.html#settings');
+  await expect(page.getByText(/^Version \d+\.\d+\.\d+/)).toBeVisible();
+  await expect(page.getByText('Checks only when you click.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByText('You have the latest version.')).toBeVisible();
+});

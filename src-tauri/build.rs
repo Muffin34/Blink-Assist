@@ -17,6 +17,8 @@ fn main() {
             "delete_history",
             "finish_welcome",
             "take_break_now",
+            "check_for_update",
+            "install_update",
         ]),
     ))
     .expect("failed to run tauri-build");

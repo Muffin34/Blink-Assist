@@ -1,5 +1,5 @@
 import { isTauri } from '../platform';
-import type { DaySummary, Settings, SettingsView, TodaySummary } from './types';
+import type { DaySummary, Settings, SettingsView, TodaySummary, UpdateInfo } from './types';
 
 export { isTauri };
 export type * from './types';
@@ -53,6 +53,16 @@ export async function exportCsv(): Promise<string | null> {
 
 export async function deleteHistory(): Promise<void> {
   return isTauri() ? invoke('delete_history') : (await mock()).deleteHistory();
+}
+
+/** Asks the project's releases for a newer version; the only time the app goes online. */
+export async function checkForUpdate(): Promise<UpdateInfo | null> {
+  return isTauri() ? invoke('check_for_update') : (await mock()).checkForUpdate();
+}
+
+/** Downloads, verifies and installs the newer version; the app closes and reopens. */
+export async function installUpdate(): Promise<void> {
+  return isTauri() ? invoke('install_update') : (await mock()).installUpdate();
 }
 
 export async function finishWelcome(): Promise<void> {

@@ -18,13 +18,13 @@ The owner's eye prescription keeps rising. They want a small Windows tray app th
 - Keep stats and history about breaks taken, snoozed and skipped, plus screen time.
 - Use extremely little CPU, memory and disk, and have a small installer.
 - Install with a proper Windows setup `.exe`. No batch files, scripts or portable folders.
-- Make it secure, private and fully offline.
+- Make it secure, private and offline. It goes online only when you click "Check for updates".
 
 ### Non-goals (for v1)
 - No webcam and no blink detection.
 - No accounts, login, sync or cloud.
 - No macOS or Linux builds. The core is kept portable, but only Windows ships.
-- No auto-updater (it would need network access).
+- No automatic update checks. Updates are checked and installed only when you click.
 
 ### Anti-goals (fail even if it "works")
 - It steals keyboard focus or interrupts typing.
@@ -255,7 +255,8 @@ Every push measures these on Windows (CI job "Performance on Windows", `scripts/
 
 ## 8. Security and privacy
 
-- **No network at all.** Tauri has no HTTP, updater or shell plugins, and there are no remote assets. CSP is `default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`. Windows can load only the app's own pages. WebView2 runs with autofill lookups, background requests and link pings off. CI samples the sockets of the installed app and its WebView2 processes twice a second and fails on any connection to another computer. The one exception is the installer: on a PC without WebView2 (rare on Windows 10/11), it downloads it from Microsoft.
+- **No network, except when you check for updates.** Tauri has no HTTP or shell plugins, and there are no remote assets. CSP is `default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`. Windows can load only the app's own pages. WebView2 runs with autofill lookups, background requests and link pings off. CI samples the sockets of the installed app and its WebView2 processes twice a second and fails on any connection to another computer. The one exception is the installer: on a PC without WebView2 (rare on Windows 10/11), it downloads it from Microsoft.
+- **Updates, only on a click.** Settings → General → "Check for updates" asks GitHub for `latest.json` of this repository's newest release, over HTTPS. Nothing is checked at startup or on a timer, so CI's no-connections check still holds. "Install update" downloads the installer, checks its minisign signature against the public key built into the app, and only then runs it (per-user, passive, keeping history and settings), and the app reopens. An installer that doesn't match the signature is refused. The updater lives in Rust; only the app window may call it, and no window gets the updater plugin's own permissions. Releases are made by CI from a version tag, and the private key lives only in a repository secret (and the owner's backup).
 - **Least-privilege capabilities**: each window gets only its own commands (see the table above). There is no filesystem plugin; the CSV export path comes from the native save dialog only.
 - **Input validation in Rust** for every command. SQL is parameterized only.
 - **Data at rest**: the database refuses files with triggers or views, or made by a newer version, and leaves them untouched. SQLite's defensive mode is on and the schema is untrusted. Deleted rows are zeroed, and the journal is emptied after every delete.

@@ -6,11 +6,22 @@ The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard c
 
 ## Status
 
-All milestones, M1 to M9, are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), the tray (live progress icon, pause and resume, Start with Windows), the reminder card (top-right, never takes focus, pauses while you type, snooze and skip), saved history (breaks and screen time kept in a local database), and the app window (Today timeline and totals, a five-week History calendar, every setting saved, Day/Night shared with the card, CSV export, delete, and a first-run Welcome), and a performance pass measured on Windows on every push (about 4 MB and no measurable CPU between breaks, cards on time; see [docs/perf.md](docs/perf.md)), and a security review with its fixes (no outside connections, checked in CI on every push; a clean uninstall; see [docs/security.md](docs/security.md)). and installer polish (a sharper icon at small sizes, the installer's own pictures, version and publisher in Windows' file details and Installed apps; install, reinstall over a running copy and uninstall are checked on Windows Server 2022 and 2025 on every push by `scripts/install_check.ps1`).
+All milestones, M1 to M9, are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), the tray (live progress icon, pause and resume, Start with Windows), the reminder card (top-right, never takes focus, pauses while you type, snooze and skip), saved history (breaks and screen time kept in a local database), and the app window (Today timeline and totals, a five-week History calendar, every setting saved, Day/Night shared with the card, CSV export, delete, and a first-run Welcome), and a performance pass measured on Windows on every push (about 4 MB and no measurable CPU between breaks, cards on time; see [docs/perf.md](docs/perf.md)), and a security review with its fixes (no outside connections, checked in CI on every push; a clean uninstall; see [docs/security.md](docs/security.md)), and installer polish (a sharper icon at small sizes, the installer's own pictures, version and publisher in Windows' file details and Installed apps; install, reinstall over a running copy and uninstall are checked on Windows Server 2022 and 2025 on every push by `scripts/install_check.ps1`).
 
 ## Get the installer
 
 Every push builds `Blink Assist_x.y.z_x64-setup.exe` on GitHub Actions. Open the latest **CI** run, scroll to **Artifacts**, and download **blink-assist-setup**. It installs for your user only and needs no admin rights. Until the installer is code-signed, Windows SmartScreen will warn you: choose **More info**, then **Run anyway**.
+
+## Updates
+
+From version 0.2.0, open **Settings → General** and click **Check for updates**. The app goes online only then, and installs a new version only if it carries the project's signature. Your history and settings stay as they are.
+
+To publish a version (owner):
+
+1. Bump `version` in `package.json` (and `src-tauri/Cargo.toml`), and write `docs/releases/vX.Y.Z.md`: it becomes the notes the app shows.
+2. Push to `main` or a `claude/` branch, then push a tag `vX.Y.Z`. CI runs every check, builds and signs the installer, and publishes the release with `latest.json`.
+
+Signing needs the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the private key of the public key in `src-tauri/tauri.conf.json`). Keep a backup of that key: without it, no further update can be signed.
 
 ## Develop
 

@@ -62,6 +62,12 @@ export const LIMITS = {
   snoozeMin: [1, 60],
 } as const;
 
+/** A newer version on the project's releases. */
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   intervalMin: 20,
   breakSec: 20,

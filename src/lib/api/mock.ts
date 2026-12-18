@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, LIMITS } from './types';
-import type { BreakOutcome, DaySummary, Settings, SettingsView, TimelineBreak, TodaySummary } from './types';
+import type { BreakOutcome, DaySummary, Settings, SettingsView, TimelineBreak, TodaySummary, UpdateInfo } from './types';
 
 /**
  * In-browser stand-in for the Rust backend, used by `npm run dev:web`, the browser preview
@@ -127,6 +127,10 @@ export const mock = {
     apply({ ...settings, welcomed: true });
   },
   async takeBreakNow(): Promise<void> {},
+  async checkForUpdate(): Promise<UpdateInfo | null> {
+    return null;
+  },
+  async installUpdate(): Promise<void> {},
   async onSettingsChanged(fn: (s: Settings) => void): Promise<() => void> {
     listeners.add(fn);
     return () => listeners.delete(fn);

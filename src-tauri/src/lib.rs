@@ -66,11 +66,16 @@ mod store;
 mod tray;
 mod tray_icon;
 mod ui;
+mod updates;
 
 use tauri::Manager;
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Updates come from the project's signed GitHub releases, fetched only when asked.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         // No raw mouse and keyboard events: the idle time comes from GetLastInputInfo, and
         // raw input would wake the UI thread on every mouse move (SPEC.md 7).
         .device_event_filter(tauri::DeviceEventFilter::Always)
@@ -94,7 +99,9 @@ pub fn run() {
             commands::export_csv,
             commands::delete_history,
             commands::finish_welcome,
-            commands::take_break_now
+            commands::take_break_now,
+            updates::check_for_update,
+            updates::install_update
         ])
         .setup(|app| {
             app.manage(app_window::RequestedPage::default());
@@ -247,6 +254,13 @@ mod capability_tests {
         let reminder = read("reminder.json");
         assert_eq!(welcome["windows"], serde_json::json!(["welcome"]));
         assert_eq!(read("app.json")["windows"], serde_json::json!(["app"]));
+        // Only the dashboard may check for or install updates, and only through the app's
+        // own two commands: no window gets the updater plugin's permissions.
+        for name in ["app.json", "welcome.json", "reminder.json"] {
+            for p in perms(&read(name)) {
+                assert!(!p.starts_with("updater:"), "{name}: {p}");
+            }
+        }
         for p in perms(&welcome).iter().chain(perms(&reminder).iter()) {
             for banned in [
                 "delete-history",
@@ -254,6 +268,8 @@ mod capability_tests {
                 "set-settings",
                 "restore-defaults",
                 "get-history",
+                "update",
+                "updater",
             ] {
                 assert!(!p.contains(banned), "{p}");
             }

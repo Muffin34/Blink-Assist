@@ -10,7 +10,7 @@ fixed, and what was deliberately left as it is.
 - **A web page.** The app loads no remote content. Its windows can load only the app's own pages, and none of them can reach another window's commands.
 - **A crafted file.** The two files that matter are the history database and the CSV the app writes.
 - **Another program running as you.** Such a program can already do anything you can, including reading the database. Protection against it is defence in depth only.
-- **A tampered download.** The installer is not signed yet (SPEC.md 8).
+- **A tampered download.** The installer is not code-signed yet (SPEC.md 8). In-app updates are signed with the project's own key and checked before they run (below).
 
 ## Fixed in M8
 
@@ -54,3 +54,20 @@ fixed, and what was deliberately left as it is.
 - **The installer may download WebView2.** On a PC without it (rare on Windows 10/11), the installer fetches Microsoft's bootstrapper from Microsoft's own address. After that, the app itself never connects anywhere.
 - **Not signed yet.** A signed installer needs a certificate you buy. Until then, Windows shows a SmartScreen warning, and the installer from a CI run is the one to trust.
 - **Other programs running as you** can read the database and the install folder, as with any per-user app. BitLocker (Windows device encryption) protects the files if the PC is lost or stolen.
+
+## The update button (added after M9)
+
+- **It only goes online when you click.** Nothing runs at startup or on a timer, so the
+  installed app still makes no connections on its own (CI checks this on every push).
+- **A download that isn't ours is refused.** Every release installer is signed in CI with the
+  project's private minisign key. The app holds the matching public key and checks the
+  signature before it runs anything. A changed release, a hijacked download or a fake
+  server all fail this check. HTTPS on top keeps the download private.
+- **Only the app window can ask for it**, through two commands of our own. No window gets
+  the updater plugin's permissions, and a test fails the build if one does.
+- **Accepted:** whoever holds the private key can ship an update. It lives only in a GitHub
+  repository secret and the owner's own backup. If it leaks, make a new key pair, release a
+  version with the new public key, and install that version by hand once.
+- **Accepted:** a check tells GitHub your IP address and that you use Blink Assist, as any
+  download does. No history, settings or identifier is sent.
+

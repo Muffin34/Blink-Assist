@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
+    checkForUpdate,
     deleteHistory,
     exportCsv,
+    installUpdate,
     LIMITS,
     setStartWithWindows,
     type Appearance,
@@ -18,6 +20,30 @@
   let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup', string>>>({});
   let confirming = $state(false);
   let busy = $state(false);
+
+  // Updates: nothing is fetched until you click.
+  type UpdatePhase = 'idle' | 'checking' | 'current' | 'available' | 'installing' | 'failed';
+  let update = $state<{ phase: UpdatePhase; version?: string; message?: string }>({ phase: 'idle' });
+
+  async function check() {
+    update = { phase: 'checking' };
+    try {
+      const found = await checkForUpdate();
+      update = found ? { phase: 'available', version: found.version } : { phase: 'current' };
+    } catch (e) {
+      update = { phase: 'failed', message: typeof e === 'string' ? e : "Couldn't check for updates. Try again." };
+    }
+  }
+
+  async function install() {
+    const version = update.version;
+    update = { phase: 'installing', version };
+    try {
+      await installUpdate();
+    } catch (e) {
+      update = { phase: 'failed', message: typeof e === 'string' ? e : "The update couldn't be installed. Try again." };
+    }
+  }
 
   const s = $derived(app.settings);
 
@@ -251,6 +277,30 @@
         <h2>General</h2>
         {@render toggleRow(app.startWithWindows, 'Start with Windows', startup)}
         {#if note.startup}<p class="error">{note.startup}</p>{/if}
+        <div class="row">
+          <span class="label">
+            Version {__APP_VERSION__}
+            <small>
+              {#if update.phase === 'current'}You have the latest version.
+              {:else if update.phase === 'available'}Version {update.version} is ready to install.
+              {:else if update.phase === 'installing'}Installing {update.version}. Blink Assist will reopen by itself.
+              {:else}Checks only when you click. Your history and settings are kept.{/if}
+            </small>
+          </span>
+          {#if update.phase === 'available'}
+            <button type="button" class="btn primary" onclick={install}>Install update</button>
+          {:else}
+            <button
+              type="button"
+              class="btn"
+              onclick={check}
+              disabled={update.phase === 'checking' || update.phase === 'installing'}
+            >
+              {update.phase === 'checking' ? 'Checking…' : 'Check for updates'}
+            </button>
+          {/if}
+        </div>
+        {#if update.phase === 'failed'}<p class="error" role="status">{update.message}</p>{/if}
 
         <h2>Your data</h2>
         <div class="row">
@@ -312,7 +362,8 @@
         {/if}
         {#if note.delete}<p class="note" role="status">{note.delete}</p>{/if}
         <p class="privacy">
-          Blink Assist has no internet access. Your history stays in a single file in your Windows user folder.
+          Blink Assist goes online only when you check for updates, and only to download a new version. Your history
+          stays in a single file in your Windows user folder and never leaves this PC.
         </p>
       </div>
     </div>
@@ -438,6 +489,11 @@
   }
   .btn.danger {
     color: var(--danger);
+  }
+  .btn.primary {
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: #fff;
   }
   .btn.danger.solid {
     background: var(--danger);

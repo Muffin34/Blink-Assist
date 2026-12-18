@@ -373,12 +373,20 @@ def main():
                 time.sleep(0.25)
             if app.closed():
                 t0 = time.monotonic()
+                trace = []
                 while time.monotonic() - t0 < 30:
-                    released_mb = mb(tree(app.root))
+                    procs = tree(app.root)
+                    released_mb = mb(procs)
                     if released_mb < BUDGET["idle_mb"]:
                         break
+                    # What is still up, each second, in case it is slow to go.
+                    if len(trace) < int(time.monotonic() - t0) + 1:
+                        trace.append(f"{time.monotonic() - t0:.0f} s: " + ", ".join(
+                            f"{r} {v:.1f}" for r, v in breakdown(procs)))
                     time.sleep(0.25)
                 release_s = time.monotonic() - t0
+                if release_s > 1:
+                    notes.append("Still running after the card closed (MB): " + " | ".join(trace))
             else:
                 notes.append("The card did not close within a minute.")
             card_writes = counters([app.root])[2] - w0

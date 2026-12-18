@@ -118,6 +118,29 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+  # Install, reinstall over a running copy and uninstall, on the Windows 10-era (Server
+  # 2022) and Windows 11-era (Server 2025) runners: SPEC.md 9, M9.
+  install-check:
+    name: Install and uninstall (${{ matrix.os }})
+    needs: [windows-installer]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: blink-assist-setup
+          path: setup
+      - name: Install, reinstall and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem setup/*.exe | Select-Object -First 1
+          ./scripts/install_check.ps1 $setup.FullName
+
   perf-windows:
     name: Performance on Windows
     needs: [windows-installer]
@@ -170,6 +193,7 @@ jobs:
           foreach ($i in 1..60) {
             $left = @()
             if (Test-Path "$env:LOCALAPPDATA\BlinkAssist") { $left += 'history folder' }
+            if (Test-Path "$env:LOCALAPPDATA\app.blinkassist.desktop") { $left += 'WebView2 folder' }
             if (Test-Path $env:APP_EXE) { $left += 'program' }
             if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist') { $left += 'Run entry' }
             if ((Get-ItemProperty $approved -ErrorAction SilentlyContinue).'Blink Assist') { $left += 'Startup record' }

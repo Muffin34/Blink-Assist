@@ -13,3 +13,9 @@
     RmDir /r "$LOCALAPPDATA\BlinkAssist"
   ${EndIf}
 !macroend
+
+; A tray app needs no desktop shortcut: the Finish page offers one, unticked. (A silent
+; install still makes one, as Tauri's installer always does.)
+!macro NSIS_HOOK_PREFINISHPAGE
+  !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
+!macroend

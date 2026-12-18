@@ -208,6 +208,21 @@ mod hardening_tests {
 }
 
 #[cfg(test)]
+mod version_tests {
+    /// The installer and the app's file details take the version from package.json
+    /// (tauri.conf.json points there); the Rust crate must say the same.
+    #[test]
+    fn one_version_everywhere() {
+        let read = |rel: &str| -> serde_json::Value {
+            let path = format!("{}/{rel}", env!("CARGO_MANIFEST_DIR"));
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        assert_eq!(read("tauri.conf.json")["version"], "../package.json");
+        assert_eq!(read("../package.json")["version"], env!("CARGO_PKG_VERSION"));
+    }
+}
+
+#[cfg(test)]
 mod capability_tests {
     /// Each window gets only the commands its page uses (SPEC.md 8): the card and the
     /// Welcome can never reach history or change settings.

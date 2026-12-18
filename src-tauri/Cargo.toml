@@ -1,0 +1,29 @@
+[package]
+name = "blink-assist"
+version = "0.1.0"
+description = "A light tray app that reminds you to look away and blink (20-20-20)."
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+[lib]
+name = "blink_assist_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+# Small and fast: see SPEC.md section 7.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

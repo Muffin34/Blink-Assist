@@ -1,1 +1,64 @@
-# Blink-Assist
+# Blink Assist
+
+A small Windows tray app that follows the 20-20-20 rule. After 20 minutes of real screen time, a quiet card in the top-right corner asks you to look at something 20 feet away for 20 seconds and blink. It stays silent when you're away or in a fullscreen game, video or presentation. Nothing leaves your PC.
+
+The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard canvas linked from there.
+
+## Status
+
+Milestone M1 (scaffold) is done: tray icon, dashboard window with Day / Night themes, reminder card preview, Windows installer built by CI. Reminders themselves arrive in M2 to M4.
+
+## Get the installer
+
+Every push builds `Blink Assist_x.y.z_x64-setup.exe` on GitHub Actions. Open the latest **CI** run, scroll to **Artifacts**, and download **blink-assist-setup**. It installs for your user only and needs no admin rights. Until the installer is code-signed, Windows SmartScreen will warn you: choose **More info**, then **Run anyway**.
+
+## Develop
+
+Requirements: Node 22 and the Rust stable toolchain. On Windows, WebView2 is already part of Windows 10 and 11.
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run the UI in a normal browser against a mock backend (fastest for design work):
+
+```bash
+npm run dev:web
+```
+
+Then open http://localhost:5173 and pick a window.
+
+Run the real desktop app:
+
+```bash
+npm run tauri dev
+```
+
+Checks:
+
+```bash
+npm run check && npm test
+```
+
+```bash
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+Build the installer (on Windows):
+
+```bash
+npx tauri build --bundles nsis
+```
+
+## Layout
+
+- `src/windows/app/`: the dashboard window (Svelte 5)
+- `src/windows/reminder/`: the reminder card (plain TypeScript, kept tiny)
+- `src/lib/`: theme logic, API layer and its in-browser mock
+- `src-tauri/`: the Rust core (tray, windows, commands)
+
+## Licences
+
+Geist font: SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.

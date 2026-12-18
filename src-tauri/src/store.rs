@@ -116,6 +116,14 @@ fn remove_damaged_copies(path: &Path) {
     }
 }
 
+/// A file edited by something else can't hide code in the schema or rewrite it. Set on
+/// every connection before it reads anything.
+fn harden(conn: &Connection) -> Result<(), rusqlite::Error> {
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
+    Ok(())
+}
+
 impl Store {
     /// Opens (or creates) the database at `path`. Only a file SQLite reports as not a
     /// database or as corrupt is set aside (renamed to `blink.db.damaged-<time>`, with its
@@ -141,6 +149,8 @@ impl Store {
 
     fn check(path: &Path) -> Result<Connection, Check> {
         let conn = Connection::open(path).map_err(|e| Check::Failed(e.into()))?;
+        // Before the first look: quick_check already runs the schema's CHECK rules.
+        harden(&conn).map_err(|e| Check::Failed(e.into()))?;
         // On `Err` the connection is dropped on return, closing the file before any rename.
         match conn.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)) {
             Ok(ok) if ok == "ok" => Ok(conn),
@@ -156,6 +166,10 @@ impl Store {
     }
 
     fn setup(conn: Connection) -> Result<Self, OpenError> {
+        harden(&conn)?;
+        let mut store = Self { conn, path: None };
+        store.refuse_unexpected()?;
+        let conn = &store.conn;
         // WAL with NORMAL sync: safe against app crashes, few disk flushes.
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -164,11 +178,6 @@ impl Store {
         conn.pragma_update(None, "secure_delete", "ON")?;
         // The log is emptied after deletes; this also caps what it keeps between them.
         conn.pragma_update(None, "journal_size_limit", 4 * 1024 * 1024)?;
-        // A file edited by something else can't hide code in the schema or rewrite it.
-        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
-        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
-        let mut store = Self { conn, path: None };
-        store.refuse_unexpected()?;
         store.migrate()?;
         Ok(store)
     }

@@ -1,8 +1,6 @@
 pub mod activity;
 mod app_window;
 mod autostart;
-/// True when `BLINK_PERF` is set: the app then prints timings to stderr for the
-/// performance check (scripts/perf_windows.py). Read once; nothing else changes.
 // A plain `cargo build --release` skips the CLI's production feature: that build loads the
 // dev server's address with the looser dev CSP. Ship only what `tauri build` makes.
 #[cfg(all(dev, not(debug_assertions)))]
@@ -15,8 +13,13 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 /// Whether a window may load `url`: only the app's own pages (SPEC.md 8).
 pub(crate) fn allowed_page(url: &tauri::Url) -> bool {
-    let own = url.scheme() == "tauri"
-        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    // On Windows the pages are served only for URLs starting `http://tauri.`; an https or
+    // user@ form of the same host would go to whatever listens on loopback instead.
+    let own = (cfg!(not(windows)) && url.scheme() == "tauri")
+        || (url.scheme() == "http"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.host_str() == Some("tauri.localhost"));
     let dev_server = cfg!(dev)
         && url.scheme() == "http"
         && url.host_str() == Some("localhost")
@@ -41,6 +44,8 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Hardened
     }
 }
 
+/// True when `BLINK_PERF` is set: the app then prints timings to stderr for the
+/// performance check (scripts/perf_windows.py). Read once; nothing else changes.
 pub(crate) fn perf_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("BLINK_PERF").is_some())
@@ -179,11 +184,12 @@ mod hardening_tests {
     fn windows_load_only_the_apps_own_pages() {
         for ok in [
             "http://tauri.localhost/src/windows/app/index.html#today",
-            "https://tauri.localhost/src/windows/reminder/index.html",
-            "tauri://localhost/index.html",
+            "http://tauri.localhost:8080/src/windows/reminder/index.html",
         ] {
             assert!(allowed_page(&ok.parse().unwrap()), "{ok}");
         }
+        let tauri_scheme: tauri::Url = "tauri://localhost/index.html".parse().unwrap();
+        assert_eq!(allowed_page(&tauri_scheme), cfg!(not(windows)));
         for bad in [
             "https://example.com/",
             "http://tauri.localhost.example.com/",
@@ -192,6 +198,9 @@ mod hardening_tests {
             "javascript:alert(1)",
             "data:text/html,hi",
             "http://localhost:8080/",
+            "https://tauri.localhost/src/windows/reminder/index.html",
+            "http://x@tauri.localhost/",
+            "http://x:y@tauri.localhost/",
         ] {
             assert!(!allowed_page(&bad.parse().unwrap()), "{bad}");
         }

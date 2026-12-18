@@ -282,7 +282,7 @@ Each milestone ends with its checks passing and a commit.
 | M6 | App window: Today, History, Settings, CSV export, delete | Playwright tests in web mode; manual check on Windows |
 | M7 | Performance pass against §7 | Numbers recorded in `docs/perf.md` |
 | M8 | Security pass against §8 | Audits clean; review findings fixed |
-| M9 | Installer polish: icons, version info, uninstaller | Installs and uninstalls cleanly on fresh Windows 10 and 11 |
+| M9 | Installer polish: icons, version info, uninstaller | Installs and uninstalls cleanly on fresh Windows 10 and 11 (CI: Windows Server 2022 and 2025, the closest GitHub offers; the owner checks a real PC) |
 
 **Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
 

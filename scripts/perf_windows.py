@@ -307,6 +307,12 @@ def main():
     takes_input = idle_ms() < 1500
     if not takes_input:
         notes.append("This machine does not take simulated input, so counting and the card were not measured.")
+    if takes_input:
+        # The first input after a long idle opens a new stretch, which is saved once (one
+        # row). Let that happen before measuring: the budget is for steady work, not for it.
+        for _ in range(15):
+            nudge()
+            time.sleep(1)
     counting = sample(app.root, 120, nudge) if takes_input else None
     add("Counting: memory, no window (MB)", mb(tree(app.root)) if takes_input else None, "idle_mb")
     add("Counting: CPU (% of machine)", counting and counting["cpu_pct"], "cpu_pct", "{:.3f}")

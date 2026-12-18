@@ -16,7 +16,7 @@ The four phases of `perf_windows.py`:
 
 1. **First run.** The Welcome window is open. Reported only, not budgeted.
 2. **Idle.** Nobody at the keyboard and no window open, for 2 minutes.
-3. **Counting.** The mouse moves 1 pixel every second, for 2 minutes.
+3. **Counting.** The mouse moves 1 pixel every second: 15 s to start a stretch of work (saved as one row), then the 2 minutes that are measured.
 4. **Card.** The script keeps moving the mouse until the reminder card shows. It sets a 5-minute interval and a 10 s break in the database so this happens during the test; every other setting keeps its default, including quiet during fullscreen. It then stops moving the mouse and measures memory while the card is up. When the app reports the card window closed, it reads memory every 0.25 s until it is back under the idle budget.
 
 The script measures these values:
@@ -43,7 +43,7 @@ ranges include the earlier M7 runs of the same code paths.
 | Card shown after due | < 150 ms | **0 ms** (0–16 ms; window prepared ahead) |
 | Memory while the card shows | < 130 MB (was < 80 MB, see below) | **121.6 MB** (117.8–123.1) |
 | Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed (0.3–0.5 s) |
-| Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes) |
+| Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes; the one row saved when work starts after a long idle lands in the 15 s before the counting window) |
 | Installer | < 8 MB | **1.9 MB** |
 | Reminder bundle | < 10 KB gzipped | **4.9 KB** |
 | App bundle | < 60 KB gzipped | **35.5 KB** |

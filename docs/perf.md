@@ -39,17 +39,17 @@ ranges include the earlier M7 runs of the same code paths.
 | Memory, no window open | < 15 MB | **4.0 MB** idle, **2.0 MB** counting |
 | CPU, idle and counting | < 0.1 % | **0.000 %** (0.000–0.020 %) |
 | Wake-ups, idle | ≤ 1 timer wake per 5 s; < 2.5 switches per 5 s | 1 timer wake; **2.4** switches (1.4–2.4) |
-| Wake-ups, counting | < 6 switches per 5 s (mouse every second) | **4.4** (4.2–5.0) |
+| Wake-ups, counting | < 6 switches per 5 s (mouse every second) | **4.4** (4.2–5.2) |
 | Card shown after due | < 150 ms | **0 ms** (0–16 ms; window prepared ahead) |
-| Memory while the card shows | < 130 MB (was < 80 MB, see below) | **121.6 MB** (117.8–122.2) |
-| Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed |
+| Memory while the card shows | < 130 MB (was < 80 MB, see below) | **121.6 MB** (117.8–123.1) |
+| Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed (0.3–0.5 s) |
 | Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes) |
-| Installer | < 8 MB | about **2 MB** |
+| Installer | < 8 MB | **1.9 MB** |
 | Reminder bundle | < 10 KB gzipped | **4.9 KB** |
 | App bundle | < 60 KB gzipped | **35.5 KB** |
 
 Idle switches vary from run to run on the shared CI machine (1.4 to 2.4 for the same code),
-so the 2.5 ceiling is close. If it starts failing without a code change, the per-thread
+so the 2.5 ceiling is close. The confirming run measured 2.0 idle and 5.2 counting, and showed 42 write operations while a break was saved, so the write counter does see the database. If it starts failing without a code change, the per-thread
 lines in the log show whether the app or Windows caused it.
 
 A crop of the screen taken while the card showed in CI confirms the card still draws with

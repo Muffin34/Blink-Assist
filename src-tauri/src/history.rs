@@ -50,7 +50,54 @@ pub struct HistoryState(pub Option<Arc<History>>);
 
 pub struct History {
     tx: Mutex<Sender<Msg>>,
+    gate: Mutex<Gate>,
     shared: Arc<Shared>,
+}
+
+/// How often a steady update (same state, same activity) still reaches the history thread.
+/// Well inside the recorder's join gap, so stretches stay whole, and the tray line still
+/// turns over within half a minute of midnight.
+const STEADY_MS: u64 = 30_000;
+
+/// Lets through only the updates that change something, so the history thread sleeps
+/// through steady counting instead of waking on every engine tick (SPEC.md 7).
+#[derive(Default)]
+struct Gate {
+    /// The last update sent: its state kind, whether you were active, and when.
+    sent: Option<(std::mem::Discriminant<crate::scheduler::State>, bool, u64)>,
+    /// The newest update held back, with its wall time. Sent before the next one that
+    /// goes through, so a stretch ends at your last active tick, not 30 s before it.
+    held: Option<(Update, u64)>,
+}
+
+impl Gate {
+    /// The updates to send now, oldest first: none, the new one, or the held one and then
+    /// the new one.
+    fn pass(&mut self, u: Update, wall: u64) -> Vec<(Update, u64)> {
+        use crate::scheduler::State;
+        let kind = std::mem::discriminant(&u.state);
+        let active = u.idle_ms < crate::recorder::ACTIVE_MS;
+        let urgent = u.event.is_some()
+            || matches!(u.state, State::Held { .. } | State::Breaking { .. });
+        let send = urgent
+            || match self.sent {
+                None => true,
+                Some((k, a, at)) => k != kind || a != active || wall.abs_diff(at) >= STEADY_MS,
+            };
+        if !send {
+            self.held = Some((u, wall));
+            return Vec::new();
+        }
+        self.sent = Some((kind, active, wall));
+        let mut out: Vec<_> = self.held.take().into_iter().collect();
+        out.push((u, wall));
+        out
+    }
+
+    /// The held update, if any, so a flush saves the newest end.
+    fn drain(&mut self) -> Option<(Update, u64)> {
+        self.held.take()
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -170,20 +217,32 @@ impl History {
             .expect("could not start the history thread");
         Self {
             tx: Mutex::new(tx),
+            gate: Mutex::new(Gate::default()),
             shared,
         }
     }
 
     /// Queues an update. Never blocks, so the engine can call it with its lock held.
     pub fn record(&self, u: Update) {
-        let _ = lock(&self.tx).send(Msg::Update(u, wall_now_ms()));
+        let pass = lock(&self.gate).pass(u, wall_now_ms());
+        let tx = lock(&self.tx);
+        for (u, wall) in pass {
+            let _ = tx.send(Msg::Update(u, wall));
+        }
     }
 
     /// Saves the open stretch's end and waits (up to `timeout`) until every queued write
     /// is done. Called when the app quits.
     pub fn flush(&self, timeout: Duration) {
         let (done_tx, done_rx) = mpsc::sync_channel(1);
-        if lock(&self.tx).send(Msg::Flush(done_tx)).is_ok() {
+        let held = lock(&self.gate).drain();
+        let tx = lock(&self.tx);
+        if let Some((u, wall)) = held {
+            let _ = tx.send(Msg::Update(u, wall));
+        }
+        let sent = tx.send(Msg::Flush(done_tx)).is_ok();
+        drop(tx);
+        if sent {
             let _ = done_rx.recv_timeout(timeout);
         }
     }
@@ -403,6 +462,68 @@ mod tests {
             now_ms: 0,
             idle_ms,
         }
+    }
+
+    #[test]
+    fn steady_counting_is_sent_every_30_seconds_and_the_last_tick_is_kept() {
+        let mut g = Gate::default();
+        let at = |n: u64| 1_000_000 + n * 5_000;
+        assert_eq!(g.pass(update(State::Counting, None, 0), at(0)).len(), 1);
+        for n in 1..6 {
+            assert!(g.pass(update(State::Counting, None, 0), at(n)).is_empty());
+        }
+        // 30 s on: the held tick goes first, then this one.
+        let sent = g.pass(update(State::Counting, None, 0), at(6));
+        assert_eq!(sent.iter().map(|s| s.1).collect::<Vec<_>>(), [at(5), at(6)]);
+        // Going idle goes straight through, after your last active tick.
+        assert!(g.pass(update(State::Counting, None, 0), at(7)).is_empty());
+        let sent = g.pass(update(State::Counting, None, 61_000), at(8));
+        assert_eq!(sent.iter().map(|s| s.1).collect::<Vec<_>>(), [at(7), at(8)]);
+    }
+
+    #[test]
+    fn events_and_due_breaks_always_go_through() {
+        let mut g = Gate::default();
+        assert_eq!(g.pass(update(State::Counting, None, 0), 0).len(), 1);
+        let held = State::Held {
+            quiet_ended_at: None,
+        };
+        assert_eq!(g.pass(update(held, None, 0), 10).len(), 1);
+        assert_eq!(g.pass(update(held, None, 0), 20).len(), 1);
+        let shown = State::Breaking {
+            remaining_ms: 20_000,
+            input_run_ms: 0,
+            paused: false,
+        };
+        assert_eq!(g.pass(update(shown, Some(Event::Show), 0), 30).len(), 1);
+        assert_eq!(g.pass(update(shown, None, 0), 40).len(), 1);
+        assert_eq!(
+            g.pass(update(State::Counting, Some(Event::Hide(Outcome::Taken)), 0), 50).len(),
+            1
+        );
+        assert!(g.pass(update(State::Counting, None, 0), 60).is_empty());
+        assert_eq!(g.drain().map(|d| d.1), Some(60));
+    }
+
+    #[test]
+    fn a_flush_saves_the_held_back_end() {
+        let (tx, _rx) = mpsc::channel();
+        let clock: Clock = || (100 * DAY_MS, 0);
+        let h = History::start(
+            || Store::open_in_memory().ok(),
+            clock,
+            move |t| {
+                let _ = tx.send(t);
+            },
+        );
+        h.record(update(State::Counting, None, 0));
+        std::thread::sleep(Duration::from_millis(30));
+        h.record(update(State::Counting, None, 0));
+        h.flush(Duration::from_secs(5));
+        let live = *lock(&h.shared.live);
+        let rows = lock(&h.shared.store).as_ref().unwrap().spans_between(0, u64::MAX).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].1.end > rows[0].1.start, "{rows:?} {live:?}");
     }
 
     #[test]

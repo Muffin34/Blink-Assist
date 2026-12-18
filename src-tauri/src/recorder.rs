@@ -9,7 +9,7 @@ use crate::engine::Update;
 use crate::scheduler::{Event, Outcome, State, MIN, SEC};
 
 /// Input within this long counts as active screen time (SPEC.md 2).
-const ACTIVE_MS: u64 = 60 * SEC;
+pub const ACTIVE_MS: u64 = 60 * SEC;
 /// A gap up to this long (one minute plus a tick) still joins the same stretch.
 const JOIN_GAP_MS: u64 = ACTIVE_MS + 10 * SEC;
 /// How often an open stretch's end is saved.

@@ -98,10 +98,24 @@ jobs:
           if-no-files-found: error
 
   perf-windows:
-    name: Performance on Windows
+    name: Performance on Windows (${{ matrix.variant }})
     needs: [windows-installer]
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: shipped
+            args: ''
+          - variant: no-gpu
+            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu
+          - variant: gpu-in-process
+            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --in-process-gpu
+          - variant: lean
+            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --enable-features=NetworkServiceInProcess,NetworkServiceInProcess2 --renderer-process-limit=1 --js-flags=--lite-mode
+    env:
+      PERF_SCREENSHOT: ${{ github.workspace }}/perf-card.png
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -111,7 +125,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install "psutil>=6,<8"
+      - run: python -m pip install "psutil>=6,<8" "pillow>=10,<12"
       # Installs the shipped installer silently, for this user only, as a person would.
       - name: Install
         shell: pwsh
@@ -123,4 +137,15 @@ jobs:
           if (-not $exe) { Get-ChildItem -Recurse "$env:LOCALAPPDATA/Blink Assist"; throw 'App not installed' }
           "APP_EXE=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
       - name: Measure against SPEC.md 7
-        run: python scripts/perf_windows.py "${{ env.APP_EXE }}" "${{ env.GITHUB_STEP_SUMMARY }}"
+        shell: pwsh
+        run: |
+          # Set only for a variant, so the shipped run sees no variable at all.
+          if ('${{ matrix.args }}') { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '${{ matrix.args }}' }
+          python scripts/perf_windows.py "$env:APP_EXE" "$env:GITHUB_STEP_SUMMARY"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-card-${{ matrix.variant }}
+          path: perf-card.png
+          if-no-files-found: ignore

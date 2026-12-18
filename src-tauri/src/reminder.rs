@@ -305,7 +305,7 @@ fn close(app: &AppHandle, card: &mut Card) {
 
 fn close_later(app: &AppHandle, generation: u64) {
     let h = app.clone();
-    thread::spawn(move || {
+    let _ = thread::Builder::new().name("card-close".into()).spawn(move || {
         thread::sleep(Duration::from_millis(PILL_MS));
         let h2 = h.clone();
         let _ = h.run_on_main_thread(move || {

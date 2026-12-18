@@ -19,11 +19,13 @@ appeared, for example because this machine takes no simulated input) is reported
 """
 
 import ctypes
+import ctypes.wintypes as wt
 import json
 import os
 import re
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import threading
@@ -61,6 +63,79 @@ def mb(procs):
     return total / (1024 * 1024)
 
 
+def breakdown(procs):
+    """Memory per process, by WebView2 role (its --type= switch), largest first."""
+    out = {}
+    for p in procs:
+        try:
+            cmd = " ".join(p.cmdline())
+            m = re.search(r"--type=([\w-]+)", cmd)
+            role = m.group(1) if m else ("browser" if "webview" in p.name().lower() else p.name())
+            if role == "utility":
+                u = re.search(r"--utility-sub-type=([\w.]+)", cmd)
+                role += f" ({u.group(1).split('.')[-1]})" if u else ""
+            out[role] = out.get(role, 0) + p.memory_full_info().uss / (1024 * 1024)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    return sorted(out.items(), key=lambda kv: -kv[1])
+
+
+def threads(pids):
+    """Context switches of every thread of `pids`: {(pid, tid): (name, switches)}.
+
+    Read with NtQuerySystemInformation(SystemProcessInformation), the one place Windows
+    reports them per thread; names come from GetThreadDescription (set by Rust for named
+    threads)."""
+    ntdll, k32 = ctypes.windll.ntdll, ctypes.windll.kernel32
+    size = 1 << 20
+    while True:
+        buf = ctypes.create_string_buffer(size)
+        need = ctypes.c_ulong()
+        status = ntdll.NtQuerySystemInformation(5, buf, size, ctypes.byref(need))
+        if status == 0:
+            break
+        if status & 0xFFFFFFFF != 0xC0000004:  # STATUS_INFO_LENGTH_MISMATCH
+            return {}
+        size = max(size * 2, need.value + 65536)
+    k32.OpenThread.restype = wt.HANDLE
+    k32.GetThreadDescription.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
+    out = {}
+    off = 0
+    while True:
+        next_off, count = struct.unpack_from("<II", buf, off)
+        pid = struct.unpack_from("<Q", buf, off + 80)[0]
+        if pid in pids:
+            for i in range(count):
+                t = off + 256 + i * 80
+                start = struct.unpack_from("<Q", buf, t + 32)[0]
+                tid = struct.unpack_from("<Q", buf, t + 48)[0]
+                switches = struct.unpack_from("<I", buf, t + 64)[0]
+                name = ""
+                h = k32.OpenThread(0x0800, False, tid)
+                if h:
+                    desc = ctypes.c_wchar_p()
+                    if k32.GetThreadDescription(h, ctypes.byref(desc)) >= 0 and desc.value:
+                        name = desc.value
+                    if desc:
+                        k32.LocalFree(desc)
+                    k32.CloseHandle(h)
+                out[(pid, tid)] = (name or f"unnamed @{start:#x}", switches)
+        if next_off == 0:
+            return out
+        off += next_off
+
+
+def busiest(before, after, wall, top=8):
+    """The threads that woke most between two `threads` readings, per 5 s."""
+    rows = []
+    for key, (name, n) in after.items():
+        d = n - before.get(key, (name, n))[1]
+        if d > 0:
+            rows.append((d / wall * 5, name, key))
+    rows.sort(reverse=True)
+    return [f"{name} (pid {key[0]}): {rate:.2f}" for rate, name, key in rows[:top]]
+
+
 def counters(procs):
     cpu = ctx = writes = 0.0
     for p in procs:
@@ -79,6 +154,7 @@ def sample(root, seconds, every=None):
     """CPU %, wake-ups per 5 s and writes per minute over `seconds`, calling `every` each second."""
     procs = tree(root)
     c0, x0, w0 = counters(procs)
+    th0 = threads({p.pid for p in procs})
     t0 = time.monotonic()
     while time.monotonic() - t0 < seconds:
         if every:
@@ -87,7 +163,9 @@ def sample(root, seconds, every=None):
     procs = tree(root)
     c1, x1, w1 = counters(procs)
     wall = time.monotonic() - t0
+    th1 = threads({p.pid for p in procs})
     return {
+        "threads": busiest(th0, th1, wall),
         "cpu_pct": 100 * (c1 - c0) / wall / psutil.cpu_count(),
         "wakes_per_5s": (x1 - x0) / wall * 5,
         "writes_per_min": (w1 - w0) / wall * 60,
@@ -187,6 +265,7 @@ def main():
     add("Idle: wake-ups per 5 s", idle["wakes_per_5s"], "wakes_per_5s")
     add("Idle: disk writes per minute", idle["writes_per_min"], "writes_per_min")
     add("Idle: processes", idle["procs"], fmt="{:d}")
+    notes.append("Idle wake-ups per 5 s by thread: " + "; ".join(idle["threads"]))
 
     # 3. Counting.
     nudge()
@@ -199,6 +278,8 @@ def main():
     add("Counting: CPU (% of machine)", counting and counting["cpu_pct"], "cpu_pct", "{:.3f}")
     add("Counting: wake-ups per 5 s", counting and counting["wakes_per_5s"], "wakes_per_5s")
     add("Counting: disk writes per minute", counting and counting["writes_per_min"], "writes_per_min")
+    if counting:
+        notes.append("Counting wake-ups per 5 s by thread: " + "; ".join(counting["threads"]))
 
     # 4. Card: due 5 minutes after counting started; keep working until it shows.
     card = None
@@ -214,6 +295,16 @@ def main():
         else:
             time.sleep(2)
             card_mb = mb(tree(app.root))
+            parts = breakdown(tree(app.root))
+            notes.append("Card memory by process (MB): " + "; ".join(f"{r} {v:.1f}" for r, v in parts))
+            shot = os.environ.get("PERF_SCREENSHOT")
+            if shot:
+                try:
+                    from PIL import ImageGrab
+
+                    ImageGrab.grab().save(shot)
+                except Exception as e:  # a missing screenshot must not fail the run
+                    notes.append(f"No screenshot: {e}")
             # 10 s break, then the 'Break taken' pill, then the window closes.
             time.sleep(25)
             released_mb = mb(tree(app.root))
@@ -224,6 +315,9 @@ def main():
     add("Card: memory 5 s or more after it closed (MB)", released_mb, "idle_mb")
     app.stop()
 
+    args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+    if args:
+        notes.append(f"WebView2 arguments from the environment: `{args}`")
     lines = [
         "### Performance on Windows (SPEC.md 7)",
         "",

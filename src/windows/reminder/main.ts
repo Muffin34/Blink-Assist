@@ -26,9 +26,15 @@ async function connect(): Promise<{ snooze(): void; skip(): void }> {
     import('@tauri-apps/api/event'),
     import('@tauri-apps/api/core'),
   ]);
-  // Listen first, then ask for the current state, so no update is missed in between.
-  await listen<CardState>('reminder', (e) => show(e.payload));
-  show(await invoke<CardState | null>('reminder_state'));
+  // Listen first, then ask for the current state, so no update is missed in between. Once an
+  // event has arrived it is newer than the pulled state, so the pull is then ignored.
+  let heard = false;
+  await listen<CardState>('reminder', (e) => {
+    heard = true;
+    show(e.payload);
+  });
+  const pulled = await invoke<CardState | null>('reminder_state');
+  if (!heard) show(pulled);
   return {
     snooze: () => void invoke('reminder_snooze'),
     skip: () => void invoke('reminder_skip'),

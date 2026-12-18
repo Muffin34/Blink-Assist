@@ -3,7 +3,7 @@
   "identifier": "reminder-window",
   "description": "The reminder card: read its countdown, snooze or skip. Nothing else.",
   "windows": [
-    "reminder"
+    "reminder-*"
   ],
   "permissions": [
     "core:event:allow-listen",

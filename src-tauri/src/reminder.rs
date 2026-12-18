@@ -19,7 +19,8 @@ use tauri::{
 use crate::engine::{Engine, Update};
 use crate::scheduler::{Config, Event, Outcome, State as SchedState, MIN};
 
-pub const LABEL: &str = "reminder";
+/// Card windows are labelled "reminder-1", "reminder-2"... (see `Card::label`).
+const LABEL: &str = "reminder";
 /// The window: the 360 px card plus 8 px around it for its shadow (see reminder.css).
 const WIN_W: f64 = 376.0;
 const WIN_H: f64 = 272.0;
@@ -126,6 +127,11 @@ struct Card {
     /// Bumped on every show and hide, so a late "close after the pill" for an old card never
     /// closes a newer one.
     generation: u64,
+    /// The current card window. Every card gets a fresh label ("reminder-3"), because closing
+    /// a window is not instant: reusing a label could show a card in a window that is about
+    /// to be destroyed.
+    label: Option<String>,
+    windows_made: u64,
 }
 
 pub fn apply(app: &AppHandle, u: Update) {
@@ -135,53 +141,66 @@ pub fn apply(app: &AppHandle, u: Update) {
         Some(Event::Show) => {
             card.generation += 1;
             card.done = None;
-            if let Err(e) = show(app) {
+            if let Err(e) = show(app, &mut card) {
                 eprintln!("reminder card could not be shown: {e}");
             }
-            send(app, running(&u));
+            send(app, &card, running(&u));
         }
         Some(Event::Hide(outcome)) => {
             card.generation += 1;
             match finished(outcome, &u.config) {
                 Some(pill) => {
                     card.done = Some(pill);
-                    send(app, Some(pill));
+                    send(app, &card, Some(pill));
+                    // Only the small pill is drawn now: let clicks reach whatever is under
+                    // the rest of the (transparent) window.
+                    if let Some(w) = current(app, &card) {
+                        let _ = w.set_ignore_cursor_events(true);
+                    }
                     close_later(app, card.generation);
                 }
                 None => {
                     card.done = None;
-                    close(app);
+                    close(app, &mut card);
                 }
             }
         }
         None => {
             if let Some(running) = running(&u) {
-                send(app, Some(running));
+                send(app, &card, Some(running));
             } else if card.done.is_none() {
                 if near_due(&u) {
-                    let _ = create_hidden(app);
+                    let _ = create_hidden(app, &mut card);
                 } else {
                     // A pre-created card that is no longer due (you stepped away, or paused).
-                    close(app);
+                    close(app, &mut card);
                 }
             }
         }
     }
 }
 
-fn send(app: &AppHandle, state: Option<CardState>) {
-    if let Some(s) = state {
-        let _ = app.emit_to(LABEL, "reminder", s);
+fn current(app: &AppHandle, card: &Card) -> Option<tauri::WebviewWindow> {
+    card.label
+        .as_deref()
+        .and_then(|l| app.get_webview_window(l))
+}
+
+fn send(app: &AppHandle, card: &Card, state: Option<CardState>) {
+    if let (Some(s), Some(label)) = (state, card.label.as_deref()) {
+        let _ = app.emit_to(label, "reminder", s);
     }
 }
 
-fn create_hidden(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    if let Some(w) = app.get_webview_window(LABEL) {
+fn create_hidden(app: &AppHandle, card: &mut Card) -> tauri::Result<tauri::WebviewWindow> {
+    if let Some(w) = current(app, card) {
         return Ok(w);
     }
-    WebviewWindowBuilder::new(
+    card.windows_made += 1;
+    let label = format!("{LABEL}-{}", card.windows_made);
+    let w = WebviewWindowBuilder::new(
         app,
-        LABEL,
+        &label,
         WebviewUrl::App("src/windows/reminder/index.html".into()),
     )
     .title("Look away")
@@ -195,13 +214,15 @@ fn create_hidden(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     .focusable(false)
     .focused(false)
     .visible(false)
-    .build()
+    .build()?;
+    card.label = Some(label);
+    Ok(w)
 }
 
 /// Moves the card to the top-right of the monitor under the cursor, then shows it without
 /// taking focus.
-fn show(app: &AppHandle) -> tauri::Result<()> {
-    let w = create_hidden(app)?;
+fn show(app: &AppHandle, card: &mut Card) -> tauri::Result<()> {
+    let w = create_hidden(app, card)?;
     let monitor = app
         .cursor_position()
         .ok()
@@ -214,22 +235,44 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
             (WIN_H * scale).round() as u32,
         );
         let area = m.work_area();
-        let (x, y) = place(
+        let pos = place(
             (area.position.x, area.position.y),
             (area.size.width, area.size.height),
             (size.width, size.height),
             (EDGE_GAP * scale).round() as u32,
         );
+        let pos = PhysicalPosition::new(pos.0, pos.1);
+        // Move first: crossing to a monitor with another scale makes Windows rescale the
+        // window. Then set the size for this monitor, then settle the position again.
+        w.set_position(pos)?;
         w.set_size(size)?;
-        w.set_position(PhysicalPosition::new(x, y))?;
+        w.set_position(pos)?;
     }
+    let _ = w.set_ignore_cursor_events(false);
+    show_without_focus(&w)
+}
+
+/// `focused(false)` only applies at creation, and a plain show can still activate the window
+/// (for example right after a tray click). Windows' own "show, don't activate" never does.
+#[cfg(windows)]
+fn show_without_focus(w: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+    let hwnd = w.hwnd()?;
+    // SAFETY: `hwnd` is this live window's handle, read on the UI thread that owns it.
+    unsafe { ShowWindow(hwnd.0 as _, SW_SHOWNOACTIVATE) };
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn show_without_focus(w: &tauri::WebviewWindow) -> tauri::Result<()> {
     w.show()
 }
 
-fn close(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(LABEL) {
+fn close(app: &AppHandle, card: &mut Card) {
+    if let Some(w) = current(app, card) {
         let _ = w.close();
     }
+    card.label = None;
 }
 
 fn close_later(app: &AppHandle, generation: u64) {
@@ -242,7 +285,7 @@ fn close_later(app: &AppHandle, generation: u64) {
             let mut card = state.0.lock().unwrap_or_else(|e| e.into_inner());
             if card.generation == generation {
                 card.done = None;
-                close(&h2);
+                close(&h2, &mut card);
             }
         });
     });

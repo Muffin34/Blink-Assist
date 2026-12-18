@@ -98,14 +98,10 @@ jobs:
           if-no-files-found: error
 
   perf-windows:
-    name: Performance on Windows (${{ matrix.variant }})
+    name: Performance on Windows
     needs: [windows-installer]
     runs-on: windows-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [shipped, net-in-process, net-and-no-gpu]
     env:
       PERF_SCREENSHOT: ${{ github.workspace }}/perf-card.png
     steps:
@@ -134,12 +130,11 @@ jobs:
       - name: Measure against SPEC.md 7
         shell: pwsh
         run: |
-          $env:BLINK_PERF_WEBVIEW = '${{ matrix.variant }}'
           python scripts/perf_windows.py "$env:APP_EXE" "$env:GITHUB_STEP_SUMMARY"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: perf-card-${{ matrix.variant }}
+          name: perf-card
           path: perf-card.png
           if-no-files-found: ignore

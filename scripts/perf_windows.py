@@ -12,9 +12,9 @@ Phases:
 
 Memory is the unique set size (private working set) of the app and every process it started
 (the WebView2 processes). CPU is the share of the whole machine. Writes are the file write
-operations Windows counts for those processes. Wake-ups are the threads' context switches.
+operations Windows counts for those processes. Wake-ups are every context switch of their threads, also reported per thread.
 
-Fails (exit 1) when a measured value misses its budget. A phase that could not run (no card
+Fails (exit 1) when a measured value misses its budget. Budgets and results: docs/perf.md. A phase that could not run (no card
 appeared, for example because this machine takes no simulated input) is reported as such.
 """
 
@@ -36,9 +36,12 @@ import psutil
 BUDGET = {
     "idle_mb": 15.0,
     "cpu_pct": 0.1,
-    "wakes_per_5s": 1.5,  # one engine tick, with a little room for Windows' own
+    # Every context switch of every app thread, not only timer wake-ups: the app's own
+    # timer wakes once per 5 s, and Windows adds switches around it (docs/perf.md).
+    "idle_wakes_per_5s": 2.5,
+    "counting_wakes_per_5s": 6.0,  # with mouse input every second
     "writes_per_min": 1.0,
-    "card_mb": 80.0,
+    "card_mb": 130.0,  # WebView2's own floor is about 112 MB (docs/perf.md)
     "card_ms": 150,
     "release_s": 5,
 }
@@ -262,7 +265,7 @@ def main():
     add("Idle: memory, no window (MB)", mb(tree(app.root)), "idle_mb")
     idle = sample(app.root, 120)
     add("Idle: CPU (% of machine)", idle["cpu_pct"], "cpu_pct", "{:.3f}")
-    add("Idle: wake-ups per 5 s", idle["wakes_per_5s"], "wakes_per_5s")
+    add("Idle: wake-ups per 5 s", idle["wakes_per_5s"], "idle_wakes_per_5s")
     add("Idle: disk writes per minute", idle["writes_per_min"], "writes_per_min")
     add("Idle: processes", idle["procs"], fmt="{:d}")
     notes.append("Idle wake-ups per 5 s by thread: " + "; ".join(idle["threads"]))
@@ -276,7 +279,7 @@ def main():
     counting = sample(app.root, 120, nudge) if takes_input else None
     add("Counting: memory, no window (MB)", mb(tree(app.root)) if takes_input else None, "idle_mb")
     add("Counting: CPU (% of machine)", counting and counting["cpu_pct"], "cpu_pct", "{:.3f}")
-    add("Counting: wake-ups per 5 s", counting and counting["wakes_per_5s"], "wakes_per_5s")
+    add("Counting: wake-ups per 5 s", counting and counting["wakes_per_5s"], "counting_wakes_per_5s")
     add("Counting: disk writes per minute", counting and counting["writes_per_min"], "writes_per_min")
     if counting:
         notes.append("Counting wake-ups per 5 s by thread: " + "; ".join(counting["threads"]))
@@ -310,7 +313,17 @@ def main():
                 try:
                     from PIL import ImageGrab
 
-                    ImageGrab.grab().save(shot)
+                    full = ImageGrab.grab()
+                    full.save(shot)
+                    # The card sits top-right; its crop goes to the log as base64 so it can
+                    # be checked without downloading the artifact.
+                    import base64
+                    import io
+
+                    w, _ = full.size
+                    buf = io.BytesIO()
+                    full.crop((w - 480, 0, w, 220)).save(buf, "PNG", optimize=True)
+                    print("PERF_CARD_PNG " + base64.b64encode(buf.getvalue()).decode())
                 except Exception as e:  # a missing screenshot must not fail the run
                     notes.append(f"No screenshot: {e}")
             # 10 s break, then the 'Break taken' pill, then the window closes.

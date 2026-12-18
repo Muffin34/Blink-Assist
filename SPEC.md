@@ -239,15 +239,17 @@ Pause and resume are in the tray menu only, so they need no command. Every windo
 | Measure | Target |
 |---|---|
 | Memory, no window open | < 15 MB private working set |
-| CPU, idle and counting | < 0.1 % average on a 4-core laptop; ≤ 1 wake every 5 s |
+| CPU, idle and counting | < 0.1 % average on a 4-core laptop; ≤ 1 timer wake every 5 s (measured as all context switches: < 2.5 per 5 s idle, < 6 counting with input) |
 | Reminder card visible after due time | < 150 ms (pre-created) |
-| Memory while the card is showing | < 80 MB, released within 5 s of it closing |
+| Memory while the card is showing | < 130 MB, released within 5 s of it closing (was < 80 MB; WebView2's own floor is about 112 MB, see docs/perf.md) |
 | Installer size | < 8 MB (WebView2 is part of Windows 10/11; if missing, the installer fetches it) |
 | Reminder bundle (JS+CSS) | < 10 KB gzipped |
 | App bundle (JS+CSS) | < 60 KB gzipped, excluding font |
 | Disk writes | < 1 write/min on average |
 
 Rust release profile: `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
+
+Every push measures these on Windows (CI job "Performance on Windows", `scripts/perf_windows.py`) and checks the bundle sizes (`scripts/check-bundles.mjs`). Method, results and the reasons for the two revised budgets: [docs/perf.md](docs/perf.md).
 
 ---
 

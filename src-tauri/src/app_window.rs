@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use crate::Hardened;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 pub const APP_LABEL: &str = "app";
@@ -58,6 +59,7 @@ pub fn show_app(app: &AppHandle, page: Page) -> tauri::Result<()> {
         .min_inner_size(880.0, 600.0)
         .decorations(false)
         .center()
+        .hardened()
         .build()?;
     Ok(())
 }
@@ -78,6 +80,7 @@ pub fn show_welcome(app: &AppHandle) -> tauri::Result<()> {
     .resizable(false)
     .decorations(false)
     .center()
+    .hardened()
     .build()?;
     Ok(())
 }

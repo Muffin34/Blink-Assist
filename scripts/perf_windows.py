@@ -44,6 +44,7 @@ BUDGET = {
     "card_mb": 130.0,  # WebView2's own floor is about 112 MB (docs/perf.md)
     "card_ms": 150,
     "release_s": 5,
+    "remote_connections": 0,  # nothing leaves the computer (SPEC.md 8)
 }
 
 DATA = os.path.join(os.environ["LOCALAPPDATA"], "BlinkAssist")
@@ -194,6 +195,30 @@ def idle_ms():
     return (ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF
 
 
+REMOTE = set()  # (process, address, port) of every connection to another computer
+READS = [0]  # successful socket reads, so a watcher that could read nothing fails the run
+
+
+def is_local(ip):
+    return ip.startswith("127.") or ip in ("::1", "0.0.0.0", "::") or ip.startswith("::ffff:127.")
+
+
+def watch_network(app):
+    """Every half second while the app runs: any TCP or UDP socket of the app or its WebView2
+    processes that talks to an address outside this computer."""
+    while app.proc.poll() is None:
+        for p in tree(app.root):
+            try:
+                conns = p.net_connections(kind="inet")
+                READS[0] += 1
+                for c in conns:
+                    if c.raddr and not is_local(c.raddr.ip):
+                        REMOTE.add((p.name(), c.raddr.ip, c.raddr.port))
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        time.sleep(0.5)
+
+
 class App:
     def __init__(self, exe):
         env = dict(os.environ, BLINK_PERF="1")
@@ -201,6 +226,7 @@ class App:
         self.root = psutil.Process(self.proc.pid)
         self.lines = []
         threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=watch_network, args=(self,), daemon=True).start()
 
     def _read(self):
         for line in self.proc.stderr:
@@ -361,6 +387,10 @@ def main():
         notes.append("No write was counted while a break was saved: the write counter may not see SQLite's writes.")
     app.stop()
 
+    add("Network: connections to other computers", len(REMOTE) if READS[0] else None, "remote_connections", "{:d}")
+    notes.append(f"The network watcher read the app's sockets {READS[0]} times.")
+    for name, ip, port in sorted(REMOTE):
+        notes.append(f"Remote connection: {name} to {ip}:{port}")
     args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
     if args:
         notes.append(f"WebView2 arguments from the environment: `{args}`")

@@ -8,7 +8,6 @@ use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_autostart::ManagerExt;
 
 use crate::app_window::{self, Page};
 use crate::engine::{Engine, Update};
@@ -130,7 +129,7 @@ type Built = (Menu<Wry>, MenuItem<Wry>, CheckMenuItem<Wry>, MenuItem<Wry>);
 fn build_menu(app: &AppHandle, view: &TrayView, today: &str) -> tauri::Result<Built> {
     let status = MenuItem::with_id(app, "status", &view.status, false, None::<&str>)?;
     let today_item = MenuItem::with_id(app, "today", today, false, None::<&str>)?;
-    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let autostart_on = crate::autostart::is_on();
     let autostart = CheckMenuItem::with_id(
         app,
         "autostart",
@@ -193,19 +192,13 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 /// Writes or removes the per-user Run key (no admin rights), then shows the real result.
 fn toggle_autostart(app: &AppHandle) {
-    let on = app.autolaunch().is_enabled().unwrap_or(false);
-    set_autostart(app, !on);
+    set_autostart(app, !crate::autostart::is_on());
 }
 
 /// Turns Start with Windows on or off, ticks the menu to match, and returns the real state.
 pub fn set_autostart(app: &AppHandle, on: bool) -> bool {
-    let launcher = app.autolaunch();
-    let _ = if on {
-        launcher.enable()
-    } else {
-        launcher.disable()
-    };
-    let now_on = launcher.is_enabled().unwrap_or(false);
+    crate::autostart::set(on);
+    let now_on = crate::autostart::is_on();
     let state = app.state::<TrayState>();
     let guard = state.shown.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(shown) = guard.as_ref() {

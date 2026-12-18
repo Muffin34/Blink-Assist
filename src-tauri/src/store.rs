@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::config::DbConfig;
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 
 use crate::recorder::{BreakOutcome, BreakRow};
@@ -26,6 +27,9 @@ pub struct Store {
 pub enum OpenError {
     Sql(rusqlite::Error),
     Io(std::io::Error),
+    /// Made by a newer version of the app, or holding parts this app never creates
+    /// (triggers, views): left untouched, and history is off this session.
+    Unexpected(&'static str),
 }
 
 impl std::fmt::Display for OpenError {
@@ -33,6 +37,7 @@ impl std::fmt::Display for OpenError {
         match self {
             OpenError::Sql(e) => write!(f, "database error: {e}"),
             OpenError::Io(e) => write!(f, "file error: {e}"),
+            OpenError::Unexpected(why) => write!(f, "file not used: {why}"),
         }
     }
 }
@@ -157,7 +162,13 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         // Deleted rows are overwritten with zeros, not just marked free.
         conn.pragma_update(None, "secure_delete", "ON")?;
+        // The log is emptied after deletes; this also caps what it keeps between them.
+        conn.pragma_update(None, "journal_size_limit", 4 * 1024 * 1024)?;
+        // A file edited by something else can't hide code in the schema or rewrite it.
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
         let mut store = Self { conn, path: None };
+        store.refuse_unexpected()?;
         store.migrate()?;
         Ok(store)
     }
@@ -180,6 +191,22 @@ impl Store {
             )
             .optional()?;
         Ok(v.and_then(|v| v.parse().ok()).unwrap_or(0))
+    }
+
+    /// Refuses a file this version did not make, before anything is written to it.
+    fn refuse_unexpected(&self) -> Result<(), OpenError> {
+        let extra: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view'))",
+            [],
+            |r| r.get(0),
+        )?;
+        if extra {
+            return Err(OpenError::Unexpected("it has triggers or views"));
+        }
+        if self.schema_version()? > MIGRATIONS.len() {
+            return Err(OpenError::Unexpected("a newer version of the app made it"));
+        }
+        Ok(())
     }
 
     fn migrate(&mut self) -> Result<(), rusqlite::Error> {
@@ -251,7 +278,12 @@ impl Store {
     /// ahead before time sync) cannot wipe the history.
     pub fn prune_old(&self, now: u64, keep_ms: u64) -> Result<usize, rusqlite::Error> {
         let reference = self.newest_ms()?.map_or(now, |n| n.min(now));
-        self.prune(reference.saturating_sub(keep_ms))
+        let gone = self.prune(reference.saturating_sub(keep_ms))?;
+        if gone > 0 {
+            // The old pages are zeroed in the file; empty the log too, which still holds them.
+            self.checkpoint()?;
+        }
+        Ok(gone)
     }
 
     /// Moves the write-ahead log into the main file, e.g. on quit, so the file on disk is
@@ -409,6 +441,40 @@ mod tests {
             held_ms: 0,
             paused_ms: 750,
         }
+    }
+
+    #[test]
+    fn a_tampered_or_newer_file_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("blink.db");
+        drop(Store::open(&path).unwrap());
+        // Something else plants a trigger in the schema.
+        let raw = Connection::open(&path).unwrap();
+        raw.execute_batch("CREATE TRIGGER t AFTER INSERT ON breaks BEGIN DELETE FROM spans; END;")
+            .unwrap();
+        drop(raw);
+        assert!(matches!(Store::open(&path), Err(OpenError::Unexpected(_))));
+        // Still there: nothing was set aside or rewritten.
+        let raw = Connection::open(&path).unwrap();
+        raw.execute_batch(
+            "DROP TRIGGER t; UPDATE meta SET value = '99' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        drop(raw);
+        assert!(matches!(Store::open(&path), Err(OpenError::Unexpected(_))));
+    }
+
+    #[test]
+    fn the_schema_cannot_be_rewritten_through_the_apps_connection() {
+        let s = Store::open_in_memory().unwrap();
+        let _ = s.conn.execute_batch("PRAGMA writable_schema = ON;");
+        assert!(s
+            .conn
+            .execute(
+                "UPDATE sqlite_master SET sql = 'x' WHERE name = 'breaks'",
+                []
+            )
+            .is_err());
     }
 
     #[test]

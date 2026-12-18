@@ -116,7 +116,7 @@ All numbers are defaults the user can change in Settings.
 - **Reminder window**: transparent, frameless, `always_on_top`, `skip_taskbar`, `focused(false)`. It is also non-activating (`WS_EX_NOACTIVATE`, set through the `windows` crate if Tauri's focusable flag is not enough), so typing keeps going to the user's app. It appears on the monitor that holds the cursor, inside the work area (above the taskbar), DPI-aware. It is created about 3 s before it's due, while hidden, so it appears instantly.
 - **Card lifecycle** (M4): created hidden when the card is under 8 s away, shown on time on the monitor under the cursor, updated every 250 ms, and destroyed when the break ends. Taken, snoozed and skipped breaks end with a small pill for 2.5 s ("Break taken. Next one in 20 minutes."); a missed card, or one hidden by fullscreen or a pause, just disappears. The card's buttons are its only commands (`reminder_snooze`, `reminder_skip`, `reminder_state`).
 - **One background thread** sleeps between ticks (5 s while counting, 250 ms only while a card is visible). No async runtime is needed beyond what Tauri already uses.
-- **Single instance** (`tauri-plugin-single-instance`). **Start with Windows** (`tauri-plugin-autostart`, an HKCU Run key, no admin rights).
+- **Single instance** (`tauri-plugin-single-instance`). **Start with Windows** (an HKCU Run key written by `src-tauri/src/autostart.rs`, current user only, no admin rights).
 - **Web testing mode**: `npm run dev:web` runs both UIs in a normal browser against a mock backend (`src/lib/api/mock.ts`), with a fake clock to fast-forward. Used for UI work and Playwright tests.
 - **Day / night theme**: one set of colour tokens in `tokens.css`, swapped by a `data-theme="day|night"` attribute on the root, so switching costs nothing. *Match Windows* reads the system light/dark setting (Tauri `theme()` + `onThemeChanged`); *Scheduled* is checked by the scheduler's existing tick, so it adds no timers. The tray menu is native and follows the Windows taskbar theme by itself; tray icon frames ship in light and dark versions.
 - **Font**: Geist, subset to Latin, one variable `woff2` file (~30 KB), bundled. No web font requests. Fallback stack: `Segoe UI Variable`, `Segoe UI`, `system-ui`.
@@ -255,14 +255,15 @@ Every push measures these on Windows (CI job "Performance on Windows", `scripts/
 
 ## 8. Security and privacy
 
-- **No network at all.** Tauri has no HTTP, updater or shell plugins. CSP is `default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost`. There are no remote assets.
+- **No network at all.** Tauri has no HTTP, updater or shell plugins, and there are no remote assets. CSP is `default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`. Windows can load only the app's own pages. WebView2 runs with autofill lookups, background requests and link pings off. CI watches every socket of the installed app and its WebView2 processes and fails on any connection to another computer. The one exception is the installer: on a PC without WebView2 (rare on Windows 10/11), it downloads it from Microsoft.
 - **Least-privilege capabilities**: each window gets only its own commands (see the table above). There is no filesystem plugin; the CSV export path comes from the native save dialog only.
 - **Input validation in Rust** for every command. SQL is parameterized only.
+- **Data at rest**: the database refuses files with triggers or views, or made by a newer version, and leaves them untouched. SQLite's defensive mode is on and the schema is untrusted. Deleted rows are zeroed, and the journal is emptied after every delete.
 - **Privacy by construction**: only input *timestamps* and the OS "quiet" flag are read. There are no keystrokes, window titles or process lists.
-- **Supply chain**: lockfiles are committed; `cargo audit`, `cargo deny` (licences and advisories) and `npm audit` run in CI; dependencies stay minimal.
-- **Installer**: NSIS, per-user install (no admin). Uninstalling removes the autostart key and offers to remove the data folder.
+- **Supply chain**: lockfiles are committed. In CI, `cargo deny` checks advisories, yanked crates, licences and sources (crates.io only) for the Windows build, `npm audit` checks the npm packages, and both also run weekly. Every CI action is pinned to a commit.
+- **Installer**: NSIS, per-user install (no admin). Start with Windows writes only the current user's Run key. Uninstalling removes it, and when "Delete the application data" is ticked, also the history folder. CI checks this on every push.
 - **Code signing**: an unsigned installer triggers a SmartScreen warning. Signing needs a certificate the owner buys; that's a later decision.
-- A dedicated security review runs at M8, before the installer ships.
+- The M8 security review, its findings and what was fixed: [docs/security.md](docs/security.md).
 
 ---
 

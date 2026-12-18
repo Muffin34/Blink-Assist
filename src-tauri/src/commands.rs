@@ -3,7 +3,6 @@
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::app_window;
@@ -146,7 +145,7 @@ fn day_summary(t: &DayTotals) -> DaySummary {
 pub async fn get_settings(app: AppHandle) -> SettingsView {
     SettingsView {
         settings: app.state::<SettingsState>().get(),
-        start_with_windows: app.autolaunch().is_enabled().unwrap_or(false),
+        start_with_windows: crate::autostart::is_on(),
     }
 }
 

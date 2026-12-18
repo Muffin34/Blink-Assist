@@ -6,6 +6,7 @@
 //! The window is created a few seconds before it is due, hidden, so it appears at once, and it
 //! is destroyed when the break ends, which releases the WebView's memory.
 
+use crate::Hardened;
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
@@ -243,6 +244,7 @@ fn create_hidden(app: &AppHandle, card: &mut Card) -> tauri::Result<tauri::Webvi
     .focusable(false)
     .focused(false)
     .visible(false)
+    .hardened()
     .build()?;
     card.label = Some(label);
     Ok(w)

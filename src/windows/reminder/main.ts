@@ -1,6 +1,8 @@
 import './reminder.css';
 import { render, themeFor, type CardState } from './card';
-import { isTauri } from '../../lib/env';
+import { blockBrowserMenu, isTauri } from '../../lib/env';
+
+blockBrowserMenu();
 
 // Day or Night comes with each state from the Appearance setting; "Match Windows" sends null.
 const media = window.matchMedia('(prefers-color-scheme: dark)');

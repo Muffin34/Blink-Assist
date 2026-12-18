@@ -1,7 +1,46 @@
 pub mod activity;
 mod app_window;
+mod autostart;
 /// True when `BLINK_PERF` is set: the app then prints timings to stderr for the
 /// performance check (scripts/perf_windows.py). Read once; nothing else changes.
+// A plain `cargo build --release` skips the CLI's production feature: that build loads the
+// dev server's address with the looser dev CSP. Ship only what `tauri build` makes.
+#[cfg(all(dev, not(debug_assertions)))]
+compile_error!("Build releases with `npx tauri build`, not `cargo build --release`.");
+
+/// WebView2 switches, the same for every window (they share one browser process, which
+/// refuses a window asking for different ones). Wry's own defaults, plus no autofill
+/// lookups, no background requests and no link-audit pings: nothing leaves the computer.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication --disable-background-networking --no-pings";
+
+/// Whether a window may load `url`: only the app's own pages (SPEC.md 8).
+pub(crate) fn allowed_page(url: &tauri::Url) -> bool {
+    let own = url.scheme() == "tauri"
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    let dev_server = cfg!(dev)
+        && url.scheme() == "http"
+        && url.host_str() == Some("localhost")
+        && url.port() == Some(5173);
+    own || dev_server
+}
+
+/// The settings every window shares: its own pages only, no browser keys (reload, print,
+/// find), no autofill, and the switches above.
+pub(crate) trait Hardened {
+    fn hardened(self) -> Self;
+}
+
+impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Hardened
+    for tauri::WebviewWindowBuilder<'a, R, M>
+{
+    fn hardened(self) -> Self {
+        self.on_navigation(allowed_page)
+            .browser_accelerator_keys(false)
+            .general_autofill_enabled(false)
+            .additional_browser_args(BROWSER_ARGS)
+    }
+}
+
 pub(crate) fn perf_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("BLINK_PERF").is_some())
@@ -34,11 +73,6 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let _ = app_window::show_app(app, app_window::Page::Today);
         }))
-        // Start with Windows: a per-user Run key, no admin rights.
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--autostart"]),
-        ))
         // The native save dialog for the CSV export, called from Rust only.
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -135,6 +169,33 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
     Some(std::sync::Arc::new(history::History::open(
         path, on_ready, on_change,
     )))
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::allowed_page;
+
+    #[test]
+    fn windows_load_only_the_apps_own_pages() {
+        for ok in [
+            "http://tauri.localhost/src/windows/app/index.html#today",
+            "https://tauri.localhost/src/windows/reminder/index.html",
+            "tauri://localhost/index.html",
+        ] {
+            assert!(allowed_page(&ok.parse().unwrap()), "{ok}");
+        }
+        for bad in [
+            "https://example.com/",
+            "http://tauri.localhost.example.com/",
+            "http://evil.com/?tauri.localhost",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "http://localhost:8080/",
+        ] {
+            assert!(!allowed_page(&bad.parse().unwrap()), "{bad}");
+        }
+    }
 }
 
 #[cfg(test)]

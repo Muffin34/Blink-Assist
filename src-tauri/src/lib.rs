@@ -71,11 +71,7 @@ mod updates;
 use tauri::Manager;
 
 pub fn run() {
-    let builder = tauri::Builder::default();
-    // Updates come from the project's signed GitHub releases, fetched only when asked.
-    #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    builder
+    let builder = tauri::Builder::default()
         // No raw mouse and keyboard events: the idle time comes from GetLastInputInfo, and
         // raw input would wake the UI thread on every mouse move (SPEC.md 7).
         .device_event_filter(tauri::DeviceEventFilter::Always)
@@ -84,7 +80,11 @@ pub fn run() {
             let _ = app_window::show_app(app, app_window::Page::Today);
         }))
         // The native save dialog for the CSV export, called from Rust only.
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+    // Updates come from the project's signed GitHub releases, fetched only when asked.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::get_today,
             app_window::take_requested_page,

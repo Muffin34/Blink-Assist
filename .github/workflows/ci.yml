@@ -213,13 +213,16 @@ jobs:
 
   # Publishes a version for the in-app "Check for updates" (SPEC.md 8), only for a tag
   # matching package.json's version and only after every check above passed. The installer
-  # is signed with the project's private key (a repository secret); the app refuses any
-  # installer that doesn't match the public key built into it.
+  # is signed with the project's private key (a repository secret) in a step of its own, so
+  # no build script or dependency ever sees the key. No caches are restored here. The app
+  # refuses any installer that doesn't match the public key built into it, or whose signed
+  # version differs from the one latest.json announces.
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows-installer, install-check, perf-windows, supply-chain]
     runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -236,36 +239,38 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          cache: npm
       - run: npm ci
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: src-tauri
-      - name: Build the signed installer
+      - name: Build the installer
+        run: npx tauri build --bundles nsis
+      - name: Sign the installer
+        shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: npx tauri build --bundles nsis --config src-tauri/tauri.release.conf.json
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $built = @(Get-ChildItem "src-tauri/target/release/bundle/nsis/*_${v}_x64-setup.exe")
+          if ($built.Count -ne 1) { throw "Expected one installer for $v, found $($built.Count)" }
+          # A name without spaces, so the download address is exactly what latest.json says.
+          New-Item -ItemType Directory -Force out | Out-Null
+          $exe = "out/Blink-Assist_${v}_x64-setup.exe"
+          Copy-Item $built[0].FullName $exe
+          npx tauri signer sign --app-version $v $exe
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$exe.sig")) { throw 'Signing failed' }
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $built = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-          # A name without spaces, so the download address is exactly what latest.json says.
           $name = "Blink-Assist_${v}_x64-setup.exe"
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $built.FullName "out/$name"
-          Copy-Item "$($built.FullName).sig" "out/$name.sig"
-          $notes = (Get-Content "docs/releases/v$v.md" -Raw).Trim()
           @{
             version   = $v
-            notes     = $notes
-            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            notes     = (Get-Content "docs/releases/v$v.md" -Raw).Trim()
+            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
             platforms = @{
               'windows-x86_64' = @{
                 signature = (Get-Content "out/$name.sig" -Raw).Trim()

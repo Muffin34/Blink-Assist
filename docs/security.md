@@ -63,6 +63,10 @@ fixed, and what was deliberately left as it is.
   project's private minisign key. The app holds the matching public key and checks the
   signature before it runs anything. A changed release, a hijacked download or a fake
   server all fail this check. HTTPS on top keeps the download private.
+- **An old release can't be passed off as new.** The signature names the version it was made
+  for, and the app refuses an installer whose signed version differs from the one announced.
+- **No build step sees the key.** CI builds first, then signs in a separate step that runs only
+  the signer, with no caches restored.
 - **Only the app window can ask for it**, through two commands of our own. No window gets
   the updater plugin's permissions, and a test fails the build if one does.
 - **Accepted:** whoever holds the private key can ship an update. It lives only in a GitHub

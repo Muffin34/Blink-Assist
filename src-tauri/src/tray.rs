@@ -15,7 +15,7 @@ use crate::scheduler::{State, MIN};
 use crate::status::{self, TrayView};
 use crate::tray_icon::{self, Icon};
 
-const TRAY_ID: &str = "main";
+pub(crate) const TRAY_ID: &str = "main";
 
 /// What the tray currently shows, so unchanged updates cost nothing.
 #[derive(Default)]

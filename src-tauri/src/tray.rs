@@ -2,6 +2,7 @@
 //! rest). Updates arrive from the engine on the UI thread; anything unchanged is skipped, so
 //! in practice the icon changes at most once a minute.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use tauri::image::Image;
@@ -22,6 +23,8 @@ const TRAY_ID: &str = "main";
 #[derive(Default)]
 pub struct TrayState {
     shown: Mutex<Option<Shown>>,
+    /// Updates waiting for the UI thread, oldest first.
+    queue: Mutex<VecDeque<Update>>,
 }
 
 struct Shown {
@@ -64,8 +67,38 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Applies an engine update. Runs on the UI thread.
-pub fn apply(app: &AppHandle, u: Update) {
+/// Called by the engine with its lock held: queue the update (so the queue order is the order
+/// the state changed) and ask the UI thread to drain it. Never waits on the UI thread.
+pub fn post(app: &AppHandle, u: Update) {
+    let state = app.state::<TrayState>();
+    state
+        .queue
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push_back(u);
+    let h = app.clone();
+    let _ = app.run_on_main_thread(move || drain(&h));
+}
+
+/// Applies every queued update in order. If a menu click runs this straight away, it still
+/// applies any older tick first, so a stale update can never land after a newer one.
+fn drain(app: &AppHandle) {
+    let state = app.state::<TrayState>();
+    loop {
+        let next = state
+            .queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop_front();
+        match next {
+            Some(u) => apply(app, u),
+            None => break,
+        }
+    }
+}
+
+/// Applies one engine update. Runs on the UI thread.
+fn apply(app: &AppHandle, u: Update) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };

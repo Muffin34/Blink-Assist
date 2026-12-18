@@ -12,6 +12,7 @@
     "core:window:allow-internal-toggle-maximize",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "allow-get-today"
+    "allow-get-today",
+    "allow-take-requested-page"
   ]
 }

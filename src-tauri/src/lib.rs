@@ -20,15 +20,18 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
         ))
-        .invoke_handler(tauri::generate_handler![commands::get_today])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_today,
+            app_window::take_requested_page
+        ])
         .setup(|app| {
+            app.manage(app_window::RequestedPage::default());
             tray::create(app.handle())?;
-            // Updates are posted to the UI thread, never waited on (see engine.rs). The
-            // reminder card arrives in M4; until then only the tray follows the scheduler.
+            // Updates are queued for the UI thread in order, never waited on (see tray::post).
+            // The reminder card arrives in M4; until then only the tray follows the scheduler.
             let handle = app.handle().clone();
             app.manage(engine::Engine::start(activity::SystemProbe, move |u| {
-                let h = handle.clone();
-                let _ = handle.run_on_main_thread(move || tray::apply(&h, u));
+                tray::post(&handle, u)
             }));
             Ok(())
         })

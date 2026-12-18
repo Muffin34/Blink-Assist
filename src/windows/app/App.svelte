@@ -29,16 +29,25 @@
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   });
-  // An already-open window is told by the tray which page to show.
+  // The tray says which page to show: by event while open, and once more after loading.
   $effect(() => {
     if (!isTauri()) return;
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void import('@tauri-apps/api/event').then(({ listen }) =>
-      listen<string>('navigate', (e) => {
+    void (async () => {
+      const [{ listen }, { invoke }] = await Promise.all([
+        import('@tauri-apps/api/event'),
+        import('@tauri-apps/api/core'),
+      ]);
+      const unlisten = await listen<string>('navigate', (e) => {
         if (isPage(e.payload)) page = e.payload;
-      }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten))),
-    );
+      });
+      if (cancelled) return unlisten();
+      stop = unlisten;
+      // A request made while this window was still loading would have missed the event.
+      const pending = await invoke<string | null>('take_requested_page');
+      if (!cancelled && isPage(pending)) page = pending;
+    })();
     return () => {
       cancelled = true;
       stop?.();

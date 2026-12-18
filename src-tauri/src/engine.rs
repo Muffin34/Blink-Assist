@@ -1,32 +1,48 @@
 //! Runs the scheduler on one background thread (SPEC.md 4): read the probe, tick, sleep.
 //! It sleeps 5 s between ticks, and 250 ms only while a card is visible.
 //!
-//! Events are delivered while the lock is held, so Show and Hide always arrive in the order
-//! the state changed, whether a tick or a command (snooze, pause...) caused them. Commands
-//! also wake the thread, so a card started by "Take a break now" gets 250 ms ticks at once.
+//! After every tick and every command it hands out an [`Update`]: the event, if any, plus a
+//! snapshot for the tray. Updates are handed out while the lock is held, so they arrive in the
+//! order the state changed. The receiver must not block (the app posts them to the UI thread),
+//! otherwise the engine and the UI thread could wait on each other. Commands also wake the
+//! thread, so a card started by "Take a break now" gets 250 ms ticks at once.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
 use crate::activity::{self, Probe};
-use crate::scheduler::{Config, Event, Sample, Scheduler};
+use crate::scheduler::{Config, Event, Sample, Scheduler, State};
 
-type Sink = Box<dyn Fn(Event) + Send>;
+/// What the tray (and, from M4, the card) needs after each change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Update {
+    pub event: Option<Event>,
+    pub state: State,
+    pub active_ms: u64,
+    pub interval_ms: u64,
+    pub now_ms: u64,
+}
+
+type Sink = Box<dyn Fn(Update) + Send>;
 
 struct Inner {
     scheduler: Scheduler,
     respect_fullscreen: bool,
-    on_event: Sink,
+    on_update: Sink,
     /// Set by commands so the thread re-plans its sleep immediately.
     wake: bool,
 }
 
 impl Inner {
-    fn emit(&self, event: Option<Event>) {
-        if let Some(e) = event {
-            (self.on_event)(e);
-        }
+    fn emit(&self, event: Option<Event>, now_ms: u64) {
+        (self.on_update)(Update {
+            event,
+            state: self.scheduler.state(),
+            active_ms: self.scheduler.active_ms(),
+            interval_ms: self.scheduler.config().interval_ms,
+            now_ms,
+        });
     }
 }
 
@@ -46,17 +62,17 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Starts the ticking thread. `on_event` must be quick: it runs with the engine locked.
-    pub fn start<P, F>(probe: P, on_event: F) -> Self
+    /// Starts the ticking thread. `on_update` must not block: it runs with the engine locked.
+    pub fn start<P, F>(probe: P, on_update: F) -> Self
     where
         P: Probe,
-        F: Fn(Event) + Send + 'static,
+        F: Fn(Update) + Send + 'static,
     {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
                 scheduler: Scheduler::new(Config::default()),
                 respect_fullscreen: true,
-                on_event: Box::new(on_event),
+                on_update: Box::new(on_update),
                 wake: false,
             }),
             wake: Condvar::new(),
@@ -75,13 +91,12 @@ impl Engine {
             .next_break_in_ms(activity::now_ms())
     }
 
-    /// Runs a scheduler command, delivers its event and wakes the thread. Used by the tray
-    /// and the reminder card from M3/M4.
-    #[allow(dead_code)]
+    /// Runs a scheduler command, hands out its update and wakes the thread.
     pub fn command(&self, f: impl FnOnce(&mut Scheduler, u64) -> Option<Event>) {
         let mut g = lock(&self.shared.inner);
-        let event = f(&mut g.scheduler, activity::now_ms());
-        g.emit(event);
+        let now = activity::now_ms();
+        let event = f(&mut g.scheduler, now);
+        g.emit(event, now);
         g.wake = true;
         self.shared.wake.notify_one();
     }
@@ -101,7 +116,7 @@ fn run(shared: &Shared, probe: &impl Probe) {
             idle_ms,
             quiet,
         });
-        g.emit(event);
+        g.emit(event, now_ms);
         let sleep = Duration::from_millis(g.scheduler.next_tick_ms());
         let (mut g, _) = shared
             .wake
@@ -131,12 +146,26 @@ mod tests {
     #[test]
     fn commands_deliver_events_in_order_and_wake_the_thread() {
         let (tx, rx) = mpsc::channel();
-        let engine = Engine::start(Typing, move |e| tx.send(e).unwrap());
+        let engine = Engine::start(Typing, move |u: Update| {
+            if let Some(e) = u.event {
+                tx.send(e).unwrap();
+            }
+        });
         engine.command(|s, _| s.take_break_now());
         engine.command(|s, now| s.pause(Some(now + 60_000)));
         let got: Vec<_> = rx.iter().take(2).collect();
         assert_eq!(got, [Event::Show, Event::Hide(Outcome::Interrupted)]);
         assert_eq!(engine.next_break_in_ms(), None);
+    }
+
+    #[test]
+    fn every_tick_hands_out_a_snapshot() {
+        let (tx, rx) = mpsc::channel();
+        let _engine = Engine::start(Typing, move |u: Update| tx.send(u).unwrap());
+        let first = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(first.event, None);
+        assert_eq!(first.state, crate::scheduler::State::Counting);
+        assert_eq!(first.interval_ms, 20 * 60_000);
     }
 
     #[test]

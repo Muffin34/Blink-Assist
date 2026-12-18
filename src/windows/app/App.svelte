@@ -1,6 +1,6 @@
 <script lang="ts">
   import { applyTheme, type Theme } from '../../lib/theme';
-  import { windowAction } from '../../lib/platform';
+  import { isTauri, windowAction } from '../../lib/platform';
   import Today from './pages/Today.svelte';
   import History from './pages/History.svelte';
   import Settings from './pages/Settings.svelte';
@@ -12,8 +12,12 @@
     { id: 'settings', label: 'Settings' },
   ];
 
+  const isPage = (p: unknown): p is Page => pages.some((x) => x.id === p);
+
   const media = window.matchMedia('(prefers-color-scheme: dark)');
-  let page = $state<Page>('today');
+  // The tray opens the window on a page (#settings); "Today" otherwise.
+  const requested = location.hash.slice(1);
+  let page = $state<Page>(isPage(requested) ? requested : 'today');
   // null = follow Windows; the title-bar switch sets a quick override.
   let override = $state<Theme | null>(null);
   let systemDark = $state(media.matches);
@@ -24,6 +28,21 @@
     const onChange = (e: MediaQueryListEvent) => (systemDark = e.matches);
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
+  });
+  // An already-open window is told by the tray which page to show.
+  $effect(() => {
+    if (!isTauri()) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('@tauri-apps/api/event').then(({ listen }) =>
+      listen<string>('navigate', (e) => {
+        if (isPage(e.payload)) page = e.payload;
+      }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten))),
+    );
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   });
 </script>
 

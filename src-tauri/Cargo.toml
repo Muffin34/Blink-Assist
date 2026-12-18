@@ -16,10 +16,15 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 
-# Only two read-only calls: the time of the last input, and the Windows quiet state.
+# Read-only calls: the time of the last input, the Windows quiet state, the local time and
+# whether the taskbar is light or dark.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Registry",
   "Win32_System_SystemInformation",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",

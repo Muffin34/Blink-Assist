@@ -115,6 +115,10 @@ impl Scheduler {
         self.active_ms
     }
 
+    pub fn config(&self) -> Config {
+        self.config
+    }
+
     /// New settings keep the time already counted; if it is now past due, the next tick acts.
     pub fn set_config(&mut self, config: Config) {
         self.config = config;

@@ -6,7 +6,7 @@ The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard c
 
 ## Status
 
-Milestone M1 (scaffold) is done: tray icon, dashboard window with Day / Night themes, reminder card preview, Windows installer built by CI. Reminders themselves arrive in M2 to M4.
+Milestones M1 to M3 are done: the scaffold and installer, the timing engine (counts active minutes, holds reminders during fullscreen), and the tray (live progress icon, tooltip, pause and resume, Start with Windows, one copy at a time). The reminder card itself arrives in M4.
 
 ## Get the installer
 

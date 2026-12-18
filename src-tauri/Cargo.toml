@@ -26,6 +26,9 @@ tauri-plugin-single-instance = "2"
 # Read-only calls (the time of the last input, the Windows quiet state, the local time and
 # whether the taskbar is light or dark), plus showing the card without taking focus.
 [target.'cfg(windows)'.dependencies]
+# EXPERIMENT (M7): WebView2's memory target, to measure; removed if it does not help.
+webview2-com = "0.39"
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Media_Audio",

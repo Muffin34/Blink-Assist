@@ -123,13 +123,21 @@ impl Engine {
 
 fn run(shared: &Shared, probe: &impl Probe) {
     loop {
-        // Read the OS outside the lock so commands never wait on a system call.
+        // Read the OS outside the lock so commands never wait on a system call. The quiet
+        // state is a call to Explorer, so it is read only when a break could need it.
         let idle_ms = probe.idle_ms();
-        let quiet_state = probe.quiet_state();
         let now_ms = activity::now_ms();
+        let (needs_quiet, respect) = {
+            let g = lock(&shared.inner);
+            (g.scheduler.needs_quiet(now_ms), g.respect_fullscreen)
+        };
+        let quiet = needs_quiet && respect && probe.quiet_state().is_quiet(respect);
 
         let mut g = lock(&shared.inner);
-        let quiet = quiet_state.is_quiet(g.respect_fullscreen);
+        if !needs_quiet && g.scheduler.needs_quiet(now_ms) {
+            // A command made a break due while the lock was free: read the quiet state.
+            continue;
+        }
         g.last_idle_ms = idle_ms;
         let event = g.scheduler.tick(Sample {
             now_ms,

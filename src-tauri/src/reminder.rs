@@ -243,6 +243,27 @@ fn create_hidden(app: &AppHandle, card: &mut Card) -> tauri::Result<tauri::Webvi
     .focused(false)
     .visible(false)
     .build()?;
+    // EXPERIMENT (M7): measure the card with WebView2's low memory target.
+    #[cfg(windows)]
+    if std::env::var_os("BLINK_PERF_LOW_MEMORY").is_some() {
+        let _ = w.with_webview(|pw| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            };
+            use windows_core::Interface;
+            // SAFETY: COM calls on the webview's own controller, on the UI thread.
+            unsafe {
+                let r = pw
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.cast::<ICoreWebView2_19>())
+                    .and_then(|c| {
+                        c.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)
+                    });
+                eprintln!("perf low_memory={}", r.is_ok());
+            }
+        });
+    }
     card.label = Some(label);
     Ok(w)
 }

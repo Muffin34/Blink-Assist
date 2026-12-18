@@ -296,6 +296,14 @@ def main():
             time.sleep(2)
             card_mb = mb(tree(app.root))
             parts = breakdown(tree(app.root))
+            for p in tree(app.root):
+                try:
+                    cmd = p.cmdline()
+                    if "webview" in p.name().lower() and not any(a.startswith("--type=") for a in cmd):
+                        flags = [a for a in cmd if a.startswith(("--disable", "--enable", "--in-process", "--js-flags", "--renderer"))]
+                        notes.append("Browser process switches: `" + " ".join(flags) + "`")
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
             notes.append("Card memory by process (MB): " + "; ".join(f"{r} {v:.1f}" for r, v in parts))
             shot = os.environ.get("PERF_SCREENSHOT")
             if shot:

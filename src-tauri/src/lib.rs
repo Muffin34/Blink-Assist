@@ -27,6 +27,9 @@ use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        // No raw mouse and keyboard events: the idle time comes from GetLastInputInfo, and
+        // raw input would wake the UI thread on every mouse move (SPEC.md 7).
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         // Must be first: a second launch just opens the dashboard of the running one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let _ = app_window::show_app(app, app_window::Page::Today);

@@ -108,12 +108,10 @@ jobs:
         include:
           - variant: shipped
             args: ''
+          - variant: low-memory
+            args: ''
           - variant: no-gpu
-            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu
-          - variant: gpu-in-process
-            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --in-process-gpu
-          - variant: lean
-            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --enable-features=NetworkServiceInProcess,NetworkServiceInProcess2 --renderer-process-limit=1 --js-flags=--lite-mode
+            args: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing
     env:
       PERF_SCREENSHOT: ${{ github.workspace }}/perf-card.png
     steps:
@@ -141,6 +139,7 @@ jobs:
         run: |
           # Set only for a variant, so the shipped run sees no variable at all.
           if ('${{ matrix.args }}') { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '${{ matrix.args }}' }
+          if ('${{ matrix.variant }}' -eq 'low-memory') { $env:BLINK_PERF_LOW_MEMORY = '1' }
           python scripts/perf_windows.py "$env:APP_EXE" "$env:GITHUB_STEP_SUMMARY"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4

@@ -143,6 +143,21 @@ impl Scheduler {
         due_in.clamp(MIN_TICK_MS, TICK_COUNTING_MS)
     }
 
+    /// Whether the next tick at `now_ms` could read Windows' quiet state: only when a break
+    /// is held, showing, or could fall due. Asking Windows costs a call to Explorer, so the
+    /// engine skips it the rest of the time (SPEC.md 7). Errs towards asking.
+    pub fn needs_quiet(&self, now_ms: u64) -> bool {
+        match self.state {
+            State::Held { .. } | State::Breaking { .. } => true,
+            State::Counting => {
+                let dt = self.last_tick.map_or(0, |t| now_ms.saturating_sub(t));
+                self.active_ms + dt.min(self.config.active_window_ms) >= self.config.interval_ms
+            }
+            State::Snoozed { until } => now_ms >= until,
+            State::Idle | State::Paused { .. } => false,
+        }
+    }
+
     /// Time until the card shows, or `None` while paused.
     pub fn next_break_in_ms(&self, now_ms: u64) -> Option<u64> {
         match self.state {
@@ -461,6 +476,55 @@ mod tests {
         sim.last_input = sim.now;
         sim.tick();
         assert_eq!(sim.s.active_ms(), MIN);
+    }
+
+    #[test]
+    fn skipping_the_quiet_check_never_changes_what_happens() {
+        // A long, varied walk: typing and away, quiet on and off, snoozes, skips and pauses,
+        // ticks from 50 ms to 2 minutes apart. Wherever `needs_quiet` says no, a tick that
+        // sees quiet and one that does not must end in the same state with the same event.
+        let config = Config {
+            interval_ms: 3 * MIN,
+            ..Config::default()
+        };
+        let mut s = Scheduler::new(config);
+        let (mut now, mut last_input, mut seed) = (0u64, 0u64, 7u64);
+        let mut next = |n: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let mut skipped = 0;
+        for _ in 0..20_000 {
+            now += [50, 250, 1_000, 5_000, 5_000, 30_000, 120_000][next(7) as usize];
+            if next(3) > 0 {
+                last_input = now;
+            }
+            match next(200) {
+                0 => drop(s.snooze(now)),
+                1 => drop(s.skip()),
+                2 => drop(s.pause(Some(now + MIN))),
+                3 => s.resume(),
+                _ => {}
+            }
+            let quiet = next(4) == 0;
+            let sample = |quiet| Sample {
+                now_ms: now,
+                idle_ms: now - last_input,
+                quiet,
+            };
+            if !s.needs_quiet(now) {
+                skipped += 1;
+                let mut other = s.clone();
+                let a = s.tick(sample(false));
+                let b = other.tick(sample(true));
+                assert_eq!((a, s.state), (b, other.state), "at {now}");
+            } else {
+                s.tick(sample(quiet));
+            }
+        }
+        assert!(skipped > 5_000, "the check is often skipped: {skipped}");
     }
 
     #[test]

@@ -36,7 +36,7 @@ function Show($what, $info) {
 }
 
 Say "### Install check on $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version)"
-Check (-not (Test-Path $dir) -and -not (Test-Path $data) -and (Entry).Count -eq 0) 'starts with nothing of Blink Assist on the machine'
+Check (-not (Test-Path $dir) -and -not (Test-Path $data) -and @(Entry).Count -eq 0) 'starts with nothing of Blink Assist on the machine'
 
 # The installer's own details, as Windows shows them in its Properties.
 $setupInfo = (Get-Item $Setup).VersionInfo
@@ -52,7 +52,7 @@ $app = $exe.VersionInfo
 Show 'Program' $app
 Check ($app.ProductName -eq 'Blink Assist' -and $app.FileVersion -like "$version*") "program is Blink Assist $version"
 Check ($app.LegalCopyright -like '*Blink Assist*') 'program carries the copyright'
-$entry = Entry
+$entry = @(Entry)
 Check ($entry.Count -eq 1) 'one entry in Installed apps'
 Check ($entry[0].DisplayVersion -eq $version -and $entry[0].Publisher -eq 'Blink Assist') "Installed apps shows version $version by Blink Assist"
 $icon = ($entry[0].DisplayIcon -replace '"', '') -replace ',-?\d+$', ''
@@ -64,27 +64,29 @@ $proc = $exe.BaseName
 Start-Process $exe.FullName
 Check (WaitFor { Test-Path (Join-Path $data 'blink.db') }) 'first run creates the history file'
 Check (WaitFor { (Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist' }) 'first run turns on Start with Windows'
-Start-Sleep -Seconds 3
 
 # 3. Install again while it runs, as an update would: it is closed, replaced, history kept.
+Check (WaitFor { Get-Process $proc -ErrorAction SilentlyContinue }) 'the app is running'
+Start-Sleep -Seconds 3
 Start-Process $Setup -ArgumentList '/S' -Wait
 Check (WaitFor { -not (Get-Process $proc -ErrorAction SilentlyContinue) }) 'installing over a running copy closes it'
-Check ((Test-Path $exe.FullName) -and (Entry).Count -eq 1) 'still one installed copy'
+Check ((Test-Path $exe.FullName) -and @(Entry).Count -eq 1) 'still one installed copy'
 Check (Test-Path (Join-Path $data 'blink.db')) 'history is kept across the reinstall'
 
 # 4. Uninstall while it runs, leaving "Delete the application data" unticked.
 Start-Process $exe.FullName
-Start-Sleep -Seconds 5
+Check (WaitFor { Get-Process $proc -ErrorAction SilentlyContinue }) 'the app is running again'
+Start-Sleep -Seconds 3
 $un = Get-ChildItem $dir -Filter 'uninstall*.exe' | Select-Object -First 1
 Check ($null -ne $un) 'uninstaller is installed'
 Start-Process $un.FullName -ArgumentList '/S' -Wait
 $gone = WaitFor {
   -not (Get-Process $proc -ErrorAction SilentlyContinue) -and
   -not (Test-Path $exe.FullName) -and -not (Test-Path $startMenu) -and -not (Test-Path $desktop) -and
-  (Entry).Count -eq 0 -and -not (Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist'
+  @(Entry).Count -eq 0 -and -not (Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist'
 }
 if (-not $gone) {
-  Say "Left: process $([bool](Get-Process $proc -ErrorAction SilentlyContinue)), program $(Test-Path $exe.FullName), Start menu $(Test-Path $startMenu), desktop $(Test-Path $desktop), entry $((Entry).Count), Run $([bool](Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist')"
+  Say "Left: process $([bool](Get-Process $proc -ErrorAction SilentlyContinue)), program $(Test-Path $exe.FullName), Start menu $(Test-Path $startMenu), desktop $(Test-Path $desktop), entry $(@(Entry).Count), Run $([bool](Get-ItemProperty $run -ErrorAction SilentlyContinue).'Blink Assist')"
 }
 Check $gone 'uninstalling a running copy closes it and removes the program, shortcuts, Installed apps entry and Start with Windows'
 Check (Test-Path (Join-Path $data 'blink.db')) 'history is kept unless you ask to delete it'

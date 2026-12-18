@@ -1,7 +1,7 @@
 """Redraws the app icon's small sizes (16, 24, 32 px) for legibility, rebuilds icon.ico, and
 draws the installer's side and header pictures.
 
-The large artwork (icons/icon.png and the 48-256 px frames) stays as drawn. At small sizes
+The large artwork (icons/icon.png) stays as drawn; the 48-256 px frames are reduced from it. At small sizes
 its thin ring and faint track blur into a target, so these frames use a thicker ring, a
 clear gap and a slightly bigger dot, drawn at 8x and reduced. Run from the repository root:
 

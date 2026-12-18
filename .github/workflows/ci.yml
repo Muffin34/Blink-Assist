@@ -71,6 +71,9 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npx tauri build --bundles nsis
+      # The Win32 activity probe only compiles and runs here.
+      - name: Rust tests on Windows
+        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Report installer size
         shell: pwsh
         run: |

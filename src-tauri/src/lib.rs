@@ -1,11 +1,18 @@
+pub mod activity;
 mod app_window;
 mod commands;
+mod engine;
+pub mod scheduler;
 mod tray;
+
+use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![commands::get_today])
         .setup(|app| {
+            // The reminder card arrives in M4; until then the scheduler runs without showing it.
+            app.manage(engine::Engine::start(activity::SystemProbe, |_event| {}));
             tray::create(app.handle())?;
             Ok(())
         })

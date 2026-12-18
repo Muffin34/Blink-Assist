@@ -333,7 +333,9 @@ def main():
                     notes.append(f"No screenshot: {e}")
             # Hands off: the 10 s break runs, then the "Break taken" pill, then the window
             # closes. Memory is read until it is back under the idle budget.
-            w0 = counters(tree(app.root))[2]
+            # The app's own process writes the database; WebView2's processes exit with the
+            # window and take their counters with them, so they are left out here.
+            w0 = counters([app.root])[2]
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline and not app.closed():
                 time.sleep(0.25)
@@ -347,7 +349,7 @@ def main():
                 release_s = time.monotonic() - t0
             else:
                 notes.append("The card did not close within a minute.")
-            card_writes = counters(tree(app.root))[2] - w0
+            card_writes = counters([app.root])[2] - w0
     add("Card: shown after due (ms)", card and card[0], "card_ms", "{:d}")
     if card:
         notes.append(f"The card window was {'already prepared' if card[1] else 'created on demand'}.")

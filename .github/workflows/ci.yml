@@ -120,6 +120,7 @@ jobs:
         run: |
           $setup = Get-ChildItem setup/*.exe | Select-Object -First 1
           $size = [math]::Round($setup.Length / 1MB, 2)
+          Write-Host "Installer size: $size MB"
           "Installer size: $size MB (budget < 8 MB)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
           if ($setup.Length -ge 8MB) { throw "Installer is $size MB, over the 8 MB budget" }
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait

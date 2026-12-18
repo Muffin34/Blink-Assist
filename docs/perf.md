@@ -17,41 +17,50 @@ The four phases of `perf_windows.py`:
 1. **First run.** The Welcome window is open. Reported only, not budgeted.
 2. **Idle.** Nobody at the keyboard and no window open, for 2 minutes.
 3. **Counting.** The mouse moves 1 pixel every second, for 2 minutes.
-4. **Card.** The script keeps moving the mouse until the reminder card shows. It sets a 5-minute interval in the database so this happens during the test. It then measures memory while the card is up, and again after the card has closed.
+4. **Card.** The script keeps moving the mouse until the reminder card shows. It sets a 5-minute interval and a 10 s break in the database so this happens during the test; every other setting keeps its default, including quiet during fullscreen. It then stops moving the mouse and measures memory while the card is up. When the app reports the card window closed, it reads memory every 0.25 s until it is back under the idle budget.
 
 The script measures these values:
 
 - **Memory:** the private working set (unique set size) of the app plus every process it started, which includes WebView2's processes.
 - **CPU:** a share of the whole machine.
 - **Wake-ups:** every context switch of every thread, read per thread with `NtQuerySystemInformation`. Threads are named, so the report shows which thread woke.
-- **Card timing:** taken from the app itself. With `BLINK_PERF=1` the app logs how many milliseconds after the due time the card became visible.
+- **Card timing:** taken from the app itself. With `BLINK_PERF=1` the app logs the milliseconds from the tick that found the break due to the moment the call that shows the window returns. The scheduler times that tick to land on the due time, so this covers the app's own delay. The clock steps in about 16 ms, so 0 and 16 are one step apart. It does not include the time Windows and WebView2 take to paint the first frame.
+- **Disk writes:** the write operations Windows counts for the app's processes. The card phase also reports the writes from the break being saved, which shows that the counter sees SQLite's writes.
 
 The CI log also shows each WebView2 process's share of memory and the switches the browser process actually received.
 
 ## Results
 
-Measured on `windows-latest` (4 cores), with the final M7 build:
+Measured on `windows-latest` (4 cores). The final M7 build ran in CI run 50337525574; the
+ranges include the earlier M7 runs of the same code paths.
 
-| Measure | Budget | Result |
+| Measure | Budget | Final run (range over M7 runs) |
 |---|---|---|
-| Memory, no window open | < 15 MB | **3.9 MB** idle, **2.0 MB** counting |
-| CPU, idle and counting | < 0.1 % | **0.000–0.013 %** |
-| Wake-ups, idle | ≤ 1 timer wake per 5 s; < 2.5 switches per 5 s | 1 timer wake; **1.4–1.8** switches |
-| Wake-ups, counting | < 6 switches per 5 s (mouse every second) | **4.2–5.0** |
-| Card visible after due time | < 150 ms | **0–16 ms** (window prepared ahead) |
-| Memory while the card shows | < 130 MB (was < 80 MB, see below) | **118–122 MB** |
-| Memory after the card closes | back under 15 MB within 5 s | **8.4 MB** |
-| Disk writes | < 1 per minute | **0** in both phases |
+| Memory, no window open | < 15 MB | **4.0 MB** idle, **2.0 MB** counting |
+| CPU, idle and counting | < 0.1 % | **0.000 %** (0.000–0.020 %) |
+| Wake-ups, idle | ≤ 1 timer wake per 5 s; < 2.5 switches per 5 s | 1 timer wake; **2.4** switches (1.4–2.4) |
+| Wake-ups, counting | < 6 switches per 5 s (mouse every second) | **4.4** (4.2–5.0) |
+| Card shown after due | < 150 ms | **0 ms** (0–16 ms; window prepared ahead) |
+| Memory while the card shows | < 130 MB (was < 80 MB, see below) | **121.6 MB** (117.8–122.2) |
+| Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed |
+| Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes) |
 | Installer | < 8 MB | about **2 MB** |
 | Reminder bundle | < 10 KB gzipped | **4.9 KB** |
 | App bundle | < 60 KB gzipped | **35.5 KB** |
+
+Idle switches vary from run to run on the shared CI machine (1.4 to 2.4 for the same code),
+so the 2.5 ceiling is close. If it starts failing without a code change, the per-thread
+lines in the log show whether the app or Windows caused it.
+
+A crop of the screen taken while the card showed in CI confirms the card still draws with
+its rounded, see-through corners over the desktop.
 
 The first run, with the Welcome window open, uses about 127 MB. The cause is the same as for
 the card: it is a WebView2 window.
 
 ## What M7 changed
 
-- **The card is never late.** The scheduler used to tick every 5 s, so a card could show up to 5 s after it was due. It now sleeps exactly until the due time, so a card shows on time with no extra wake-ups (`Scheduler::next_tick_ms`).
+- **The card is never late.** The scheduler used to tick every 5 s, so a card could show up to 5 s after it was due. It now sleeps exactly until the due time, so a card shows on time with no extra wake-ups (`Scheduler::next_tick_ms`). While you are away, the count stands still, so it goes back to plain 5 s sleeps. The review caught a case where stopping just before a break made it tick every 50 ms for minutes; a test now covers it.
 - **The tray only redraws when something changes.** It also redraws once a minute; before, it redrew on every 5 s tick (`ui::needs_post`).
 - **The history thread sleeps through steady counting.** It used to wake on every engine tick. Now it wakes only in these cases (`history::Gate`):
   - something changes (an event, a due break, the state, or going idle);
@@ -118,7 +127,7 @@ What the script measures is stricter. It counts *every* context switch Windows r
 including switches the app does not cause:
 
 - Windows boosting a thread it just woke.
-- Explorer answering a call.
+- Calls the app makes that wait on another process. Asking Windows whether a fullscreen app is running is a call into Explorer. The app now makes it only when a break is due, held or showing, but each one still costs a switch.
 - Mouse movement passing through the UI thread's message loop. With the mouse moving every second, that thread switches about twice per 5 s even with raw input off.
 
 So the measured ceilings are set to catch regressions. Before M7, idle measured 2.75–3.3

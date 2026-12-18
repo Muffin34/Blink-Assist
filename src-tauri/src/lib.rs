@@ -1,5 +1,12 @@
 pub mod activity;
 mod app_window;
+/// True when `BLINK_PERF` is set: the app then prints timings to stderr for the
+/// performance check (scripts/perf_windows.py). Read once; nothing else changes.
+pub(crate) fn perf_log() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BLINK_PERF").is_some())
+}
+
 mod chime;
 mod commands;
 mod engine;

@@ -42,6 +42,8 @@ const CONTINUOUS_INPUT_MS: u64 = 5 * SEC;
 /// Tick periods from SPEC section 4.
 const TICK_COUNTING_MS: u64 = 5 * SEC;
 const TICK_BREAKING_MS: u64 = 250;
+/// The shortest sleep, so a clock that does not move can never make the thread spin.
+const MIN_TICK_MS: u64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -126,12 +128,19 @@ impl Scheduler {
         self.config = config;
     }
 
-    /// How long to sleep before the next tick.
-    pub fn next_tick_ms(&self) -> u64 {
-        match self.state {
-            State::Breaking { .. } => TICK_BREAKING_MS,
+    /// How long to sleep before the next tick. Every 5 s, or less when a card is due sooner,
+    /// so it shows on time instead of up to one tick late, without any extra wake-ups.
+    pub fn next_tick_ms(&self, now_ms: u64) -> u64 {
+        let due_in = match self.state {
+            State::Breaking { .. } => return TICK_BREAKING_MS,
+            State::Counting => self.config.interval_ms.saturating_sub(self.active_ms),
+            State::Snoozed { until } => until.saturating_sub(now_ms),
+            State::Held {
+                quiet_ended_at: Some(ended),
+            } => (ended + self.config.quiet_grace_ms).saturating_sub(now_ms),
             _ => TICK_COUNTING_MS,
-        }
+        };
+        due_in.clamp(MIN_TICK_MS, TICK_COUNTING_MS)
     }
 
     /// Time until the card shows, or `None` while paused.
@@ -717,10 +726,27 @@ mod tests {
     #[test]
     fn ticks_fast_only_while_a_card_is_visible() {
         let mut sim = Sim::new();
-        assert_eq!(sim.s.next_tick_ms(), 5 * SEC);
+        assert_eq!(sim.s.next_tick_ms(sim.now), 5 * SEC);
         sim.reach_break();
-        assert_eq!(sim.s.next_tick_ms(), 250);
+        assert_eq!(sim.s.next_tick_ms(sim.now), 250);
         sim.s.skip();
-        assert_eq!(sim.s.next_tick_ms(), 5 * SEC);
+        assert_eq!(sim.s.next_tick_ms(sim.now), 5 * SEC);
+    }
+
+    #[test]
+    fn the_last_tick_before_a_card_lands_on_time() {
+        let mut sim = Sim::new();
+        sim.type_for(20 * MIN - 1_200);
+        assert_eq!(sim.s.next_tick_ms(sim.now), 1_200);
+        // Sleeping exactly that long, with the user still typing, shows the card.
+        sim.last_input = sim.now + 1_200;
+        sim.now += 1_200;
+        sim.tick();
+        assert_eq!(sim.events, [Event::Show]);
+
+        // A snooze ends on time too, and an idle scheduler never sleeps less than 50 ms.
+        sim.s.snooze(sim.now);
+        assert_eq!(sim.s.next_tick_ms(sim.now + 5 * MIN - 300), 300);
+        assert_eq!(sim.s.next_tick_ms(sim.now + 6 * MIN), 50);
     }
 }

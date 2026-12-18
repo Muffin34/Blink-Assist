@@ -137,7 +137,7 @@ fn run(shared: &Shared, probe: &impl Probe) {
             quiet,
         });
         g.emit(event, now_ms);
-        let sleep = Duration::from_millis(g.scheduler.next_tick_ms());
+        let sleep = Duration::from_millis(g.scheduler.next_tick_ms(now_ms));
         let (mut g, _) = shared
             .wake
             .wait_timeout_while(g, sleep, |i| !i.wake)

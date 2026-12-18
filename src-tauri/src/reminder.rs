@@ -151,10 +151,16 @@ pub fn apply(app: &AppHandle, u: Update) {
         Some(Event::Show) => {
             card.generation += 1;
             card.done = None;
+            let prepared = current(app, &card).is_some();
             if let Err(e) = show(app, &mut card) {
                 eprintln!("reminder card could not be shown: {e}");
             }
             send(app, &card, running(&u));
+            if crate::perf_log() {
+                // From the tick that found the break due to the card being on screen.
+                let ms = crate::activity::now_ms().saturating_sub(u.now_ms);
+                eprintln!("perf card_shown_ms={ms} prepared={prepared}");
+            }
             if app.state::<SettingsState>().get().chime {
                 crate::chime::play();
             }

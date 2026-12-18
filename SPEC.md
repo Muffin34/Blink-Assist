@@ -221,7 +221,7 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 | CPU, idle and counting | < 0.1 % average on a 4-core laptop; ≤ 1 wake every 5 s |
 | Reminder card visible after due time | < 150 ms (pre-created) |
 | Memory while the card is showing | < 80 MB, released within 5 s of it closing |
-| Installer size | < 8 MB |
+| Installer size | < 8 MB (WebView2 is part of Windows 10/11; if missing, the installer fetches it) |
 | Reminder bundle (JS+CSS) | < 10 KB gzipped |
 | App bundle (JS+CSS) | < 60 KB gzipped, excluding font |
 | Disk writes | < 1 write/min on average |
@@ -272,6 +272,7 @@ Each milestone ends with its checks passing and a commit.
 - Fullscreen reminders are **held, not dropped**. They show 10 s after leaving fullscreen.
 - Windows Do Not Disturb / Focus sessions are respected by default.
 - The tray menu is native for zero overhead, styled by Windows rather than custom.
+- The Day/Night choice (title-bar switch and Appearance setting) is saved in settings and shared with the reminder card (M6), so it survives closing the window.
 - Appearance defaults to Match Windows. The Day/Night switch in the window title bar is a quick override; Scheduled night defaults to 19:00 to 07:00.
 - Geist is the typeface (bundled, about 30 KB).
 - There is no sound by default; a soft chime is optional.

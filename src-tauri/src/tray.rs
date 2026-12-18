@@ -3,7 +3,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::AppHandle;
 
-use crate::windows;
+use crate::app_window;
 
 /// The tray icon and its menu. The menu is native (drawn by the OS), so it costs nothing at rest.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -18,7 +18,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => {
-                let _ = windows::show_app(app);
+                let _ = app_window::show_app(app);
             }
             "quit" => app.exit(0),
             _ => {}
@@ -30,7 +30,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                let _ = windows::show_app(tray.app_handle());
+                let _ = app_window::show_app(tray.app_handle());
             }
         })
         .build(app)?;

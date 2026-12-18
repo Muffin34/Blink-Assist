@@ -1,6 +1,6 @@
+mod app_window;
 mod commands;
 mod tray;
-mod windows;
 
 pub fn run() {
     tauri::Builder::default()

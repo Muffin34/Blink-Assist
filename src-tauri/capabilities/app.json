@@ -2,11 +2,14 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-window",
   "description": "The dashboard window: read today's totals and use its own title-bar buttons. Nothing else.",
-  "windows": ["app"],
+  "windows": [
+    "app"
+  ],
   "permissions": [
     "core:window:allow-minimize",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
     "allow-get-today"
   ]
 }

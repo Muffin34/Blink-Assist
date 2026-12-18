@@ -1,5 +1,4 @@
 import { isTauri } from '../platform';
-import { mock } from './mock';
 import type { TodaySummary } from './types';
 
 export { isTauri };
@@ -10,6 +9,15 @@ async function invoke<T>(command: string): Promise<T> {
   return core.invoke<T>(command);
 }
 
-export function getToday(): Promise<TodaySummary> {
-  return isTauri() ? invoke<TodaySummary>('get_today') : mock.getToday();
+// The mock is loaded only in web mode, so the desktop app can never show made-up numbers
+// by accident, and the production build drops it entirely.
+async function mock() {
+  if (!import.meta.env.DEV && !import.meta.env.VITEST) {
+    throw new Error('Blink Assist must run inside the desktop app.');
+  }
+  return (await import('./mock')).mock;
+}
+
+export async function getToday(): Promise<TodaySummary> {
+  return isTauri() ? invoke<TodaySummary>('get_today') : (await mock()).getToday();
 }

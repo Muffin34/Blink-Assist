@@ -59,10 +59,10 @@ test('Settings refuses out-of-range numbers and saves good ones', async ({ page 
 
 test('switches flip and the Appearance choice drives Day and Night', async ({ page }) => {
   await page.goto(`${APP}#settings`);
-  const chime = page.getByRole('switch', { name: 'Soft chime' });
-  await expect(chime).toHaveAttribute('aria-checked', 'false');
-  await chime.click();
-  await expect(chime).toHaveAttribute('aria-checked', 'true');
+  const sounds = page.getByRole('switch', { name: 'Sounds' });
+  await expect(sounds).toHaveAttribute('aria-checked', 'true');
+  await sounds.click();
+  await expect(sounds).toHaveAttribute('aria-checked', 'false');
 
   await page.getByLabel('Appearance').selectOption('night');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');

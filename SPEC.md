@@ -105,6 +105,8 @@ All numbers are defaults the user can change in Settings.
 ```
 
 ### Key implementation decisions
+- **First run**: after install, a small Welcome window explains the rule in three lines, points at the tray icon, offers *Start with Windows* (on) and a *Show me a reminder* preview. It is shown once and never again.
+- **App window pages**: Today (day timeline with a Now marker, totals, this week), History (5-week calendar coloured by share of breaks taken, averages, best day, CSV), Settings (including *Restore 20-20-20 defaults*). Empty states on day one say what will appear and when.
 - **Tray menu is native** (Windows draws it), so having a menu costs nothing. Left-click opens the dashboard. The tooltip shows "Next break in N min".
 - **Tray icon**: 21 pre-rendered ring frames (0–20 min) × light/dark taskbar, plus paused and quiet icons, compiled into the binary. It is only swapped when the minute changes.
 - **Reminder window**: transparent, frameless, `always_on_top`, `skip_taskbar`, `focused(false)`. It is also non-activating (`WS_EX_NOACTIVATE`, set through the `windows` crate if Tauri's focusable flag is not enough), so typing keeps going to the user's app. It appears on the monitor that holds the cursor, inside the work area (above the taskbar), DPI-aware. It is created about 3 s before it's due, while hidden, so it appears instantly.
@@ -205,6 +207,8 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 | `get_today`, `get_history(from, to)` | app | Range-checked |
 | `get_settings`, `set_settings(patch)` | app | Every field validated against min/max |
 | `take_break_now`, `pause(minutes)` | app | minutes ∈ {30, 60, until-tomorrow} |
+| `resume` | app | Shown in the tray menu as *Resume reminders* while paused |
+| `restore_defaults`, `finish_welcome` | app | |
 | `export_csv`, `delete_history` | app | Delete asks for confirmation in the UI |
 
 ---

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 // Two separate bundles: the app window (Svelte) and the reminder card (vanilla TS),
 // so the card that appears every 20 minutes loads as little code as possible.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
   clearScreen: false,
   server: { port: 5173, strictPort: true },
@@ -17,8 +17,10 @@ export default defineConfig({
       input: {
         app: resolve(import.meta.dirname, 'src/windows/app/index.html'),
         reminder: resolve(import.meta.dirname, 'src/windows/reminder/index.html'),
+        // The browser preview also gets the landing page that links to both windows.
+        ...(mode === 'demo' ? { index: resolve(import.meta.dirname, 'index.html') } : {}),
       },
     },
   },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
-});
+}));

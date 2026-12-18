@@ -340,7 +340,7 @@ def main():
                 try:
                     cmd = p.cmdline()
                     if "webview" in p.name().lower() and not any(a.startswith("--type=") for a in cmd):
-                        flags = [a for a in cmd if a.startswith(("--disable", "--enable", "--in-process", "--js-flags", "--renderer"))]
+                        flags = [a for a in cmd if a.startswith(("--disable", "--enable", "--no-", "--in-process", "--js-flags", "--renderer"))]
                         notes.append("Browser process switches: `" + " ".join(flags) + "`")
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass

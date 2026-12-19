@@ -14,7 +14,7 @@ Every push builds `Blink Assist_x.y.z_x64-setup.exe` on GitHub Actions. Open the
 
 ## Updates
 
-From version 0.2.0, open **Settings → General** and click **Check for updates**. The app goes online only then, and installs a new version only if it carries the project's signature. Your history and settings stay as they are.
+From version 0.2.1, open **Settings → General** and click **Check for updates**. The app goes online only then, and installs a new version only if it carries the project's signature. Your history and settings stay as they are.
 
 To publish a version (owner):
 

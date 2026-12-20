@@ -39,7 +39,7 @@ fixed, and what was deliberately left as it is.
 - **Crashes.** No input from a window or the database can make the app panic.
 - **SQL.** Every query is parameterized.
 - **CSV export.** Every cell is a date, a number or a fixed word, so a spreadsheet formula cannot be injected. The path comes only from the native save dialog.
-- **Page content.** The windows build no HTML from data: no `innerHTML`, no `{@html}`. The card sets text only.
+- **Page content.** The windows build no HTML from data. The only `innerHTML`/`{@html}` is Specs' SVG, built from fixed shapes and colour names checked against a list (see the Specs update below). The card sets text only.
 - **CSP.** It has no `unsafe-inline` and no `unsafe-eval`.
 - **WebView defaults.** The prototype is frozen. Developer tools are off in release builds. New windows and file drops are refused.
 - **Unsafe code.** All Windows calls in unsafe Rust pass correctly sized buffers and leak no handles.
@@ -75,3 +75,19 @@ fixed, and what was deliberately left as it is.
 - **Accepted:** a check tells GitHub your IP address and that you use Blink Assist, as any
   download does. No history, settings or identifier is sent.
 
+
+## The Specs update (v0.3.0)
+
+- **The keyboard shortcut.** "Take a break now" is a system-wide hotkey registered from Rust
+  with the global-shortcut plugin. Its text must match Ctrl or Alt, optional Shift and Win, and
+  one letter, digit or F1 to F12, checked in Rust before it is saved. Pressing it can only start
+  a break. No window gets the plugin's permissions, and a test fails the build if one does. It
+  reads no keys other than its own combination.
+- **Saving the Wrapped picture.** `save_image` takes raw bytes, not JSON, refuses anything that
+  does not start with the PNG signature or is over 8 MiB, and writes only to the path the
+  Windows save dialog returns.
+- **Copying it.** Copy image puts the picture on your own clipboard. Nothing is uploaded.
+- **Streaks, badges and Wrapped** are worked out from the history already on your PC. Specs'
+  pictures are built in the app from fixed shapes; the one `{@html}` in the app renders that
+  fixed SVG, with no text from data in it.
+- **Still no outside connections**, apart from the update button.

@@ -229,8 +229,11 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- schema_versio
 | `export_csv` | app | Opens the Windows save dialog; the app never picks a path itself |
 | `delete_history` | app | Asks for confirmation in the UI first |
 | `take_requested_page` | app | Which page the tray asked for |
+| `get_progress` | app | Streak (with this week's free miss), badges earned, total breaks |
+| `get_wrapped` | app | Last full Monday–Sunday week, for the Wrapped card |
+| `save_image` | app | Raw PNG bytes only (checked, at most 8 MiB); opens the Windows save dialog |
 
-Pause and resume are in the tray menu only, so they need no command. Every window's commands are listed in its capability file (`capabilities/app.json` for the app window, `capabilities/welcome.json` for the Welcome, `capabilities/reminder.json` for the card). The Welcome can only read settings, switch Start with Windows, show a sample card and close itself; a test checks that neither it nor the card can reach history or change settings.
+Pause and resume are in the tray menu only, so they need no command. The "Take a break now" keyboard shortcut is registered from Rust (global-shortcut plugin); no window gets that plugin's permissions. Every window's commands are listed in its capability file (`capabilities/app.json` for the app window, `capabilities/welcome.json` for the Welcome, `capabilities/reminder.json` for the card). The Welcome can only read settings, switch Start with Windows, show a sample card and close itself; a test checks that neither it nor the card can reach history or change settings.
 
 ---
 
@@ -263,6 +266,7 @@ Every push measures these on Windows (CI job "Performance on Windows", `scripts/
 - **Privacy by construction**: only input *timestamps* and the OS "quiet" flag are read. There are no keystrokes, window titles or process lists.
 - **Supply chain**: lockfiles are committed. In CI, `cargo deny` checks advisories, yanked crates, licences and sources (crates.io only) for the Windows build, `npm audit` checks the npm packages, and both also run weekly. Every CI action is pinned to a commit.
 - **Installer**: NSIS, per-user install (no admin). Start with Windows writes only the current user's Run key. Uninstalling removes it, and when "Delete the application data" is ticked, also the history folder. CI checks this on every push.
+- **Specs update (M10–M12)**: the keyboard shortcut is a system-wide hotkey registered in Rust, checked against a fixed pattern (Ctrl or Alt, then a letter, digit or F1–F12); it only takes a break, and windows cannot register their own. `save_image` takes raw bytes, refuses anything that is not a PNG or over 8 MiB, and writes only to a path from the save dialog. Copy image uses the browser clipboard locally. Badges, streaks and Wrapped are computed from the local database. Nothing new goes online.
 - **Code signing**: an unsigned installer triggers a SmartScreen warning. Signing needs a certificate the owner buys; that's a later decision.
 - The M8 security review, its findings and what was fixed: [docs/security.md](docs/security.md).
 
@@ -284,6 +288,9 @@ Each milestone ends with its checks passing and a commit.
 | M7 | Performance pass against §7 | Numbers recorded in `docs/perf.md` |
 | M8 | Security pass against §8 | Audits clean; review findings fixed |
 | M9 | Installer polish: icons, version info, uninstaller | Installs and uninstalls cleanly on fresh Windows 10 and 11 (CI: Windows Server 2022 and 2025, the closest GitHub offers; the owner checks a real PC) |
+| M10 | Specs on the reminder card: moods, outfits, time of day, voices (Calm, Bestie, Unhinged), breathing ring, break-now shortcut | Vitest and Playwright cover moods and voices; shortcut checked in Rust |
+| M11 | Streaks with a free weekly miss, 14 badges, the Specs page and wardrobe, weekly Wrapped card | Rust tests for streaks, badges and Wrapped; Playwright for the pages |
+| M12 | Specs in the tray icon, docs, review, release v0.3.0 | CI green; release published |
 
 **Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
 

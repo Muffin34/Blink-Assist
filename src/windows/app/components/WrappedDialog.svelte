@@ -1,7 +1,8 @@
 <script lang="ts">
   import { getWrapped, saveImage, type Wrapped } from '../../../lib/api';
   import { DEFAULT_OUTFIT } from '../../../lib/specs';
-  import { canvasPng, drawWrapped, minutesText, weekLabel, wrappedStats } from '../../../lib/wrapped';
+  import { formatDuration } from '../../../lib/format';
+  import { canvasPng, drawWrapped, weekLabel, wrappedStats } from '../../../lib/wrapped';
   import { app } from '../store.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -96,7 +97,7 @@
     {#if data && data.due === 0}
       <p class="note">No breaks were due last week, so there isn't much to show yet.</p>
     {:else if data}
-      <p class="note">{minutesText(data.restMinutes)} of looking away last week. Made on this PC; nothing is uploaded.</p>
+      <p class="note">{formatDuration(data.restMinutes)} of looking away last week. Made on this PC; nothing is uploaded.</p>
     {/if}
     <div class="actions">
       <button type="button" class="btn primary" onclick={copy} disabled={!ready}>Copy image</button>
@@ -177,28 +178,5 @@
   .status {
     font-size: 13px;
     color: var(--muted);
-  }
-  .btn {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 8px;
-    border: 1px solid var(--field-border);
-    background: var(--field);
-    color: var(--ink);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .btn:hover {
-    background: var(--hover);
-  }
-  .btn.primary {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-    color: #fff;
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
   }
 </style>

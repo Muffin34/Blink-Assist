@@ -11,8 +11,8 @@
   let { openSpecs }: { openSpecs?: () => void } = $props();
   let progress = $state<Progress | null>(null);
   let showWrapped = $state(false);
-  import { formatDuration } from '../../../lib/format';
-  import { thisWeek } from '../../../lib/days';
+  import { formatDuration, plural } from '../../../lib/format';
+  import { thisWeek, weekday } from '../../../lib/days';
   import { hourLabel, timelineRange } from '../../../lib/timeline';
   import { app } from '../store.svelte';
 
@@ -103,7 +103,7 @@
   });
 
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const todayIndex = $derived((now.getDay() + 6) % 7);
+  const todayIndex = $derived(weekday(now));
   const shares = $derived(week ? thisWeek(week, now) : []);
   const BAR_H = 96;
   const colW = $derived(weekWidth / 7);
@@ -212,7 +212,7 @@
           <dt>streak of good days</dt>
           <dd class="streak">
             <Flame lit={streakDays > 0} bandaged={progress?.streak.bandaged ?? false} />
-            {streakDays} {streakDays === 1 ? 'day' : 'days'}
+            {plural(streakDays, 'day')}
           </dd>
         </div>
       </dl>

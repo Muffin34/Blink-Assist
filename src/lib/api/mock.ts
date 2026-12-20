@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, LIMITS } from './types';
 import { isShortcut } from '../shortcut';
+import { weekday } from '../days';
 import type { BreakOutcome, DaySummary, Progress, Settings, SettingsView, TimelineBreak, TodaySummary, UpdateInfo, Wrapped } from './types';
 
 /**
@@ -145,7 +146,7 @@ export const mock = {
   async getWrapped(): Promise<Wrapped> {
     // On a Sunday, this week so far; otherwise the last full week.
     const day = new Date().getDay();
-    const startsDaysAgo = day === 0 ? 6 : ((day + 6) % 7) + 7;
+    const startsDaysAgo = day === 0 ? 6 : weekday(new Date()) + 7;
     if (empty) {
       return { startsDaysAgo, taken: 0, due: 0, goodDays: 0, restMinutes: 0, screenMinutes: 0, bestStreak: 0, bestDay: null, bestDayTaken: 0, longestStretchMinutes: 0, bestWeekEver: false };
     }

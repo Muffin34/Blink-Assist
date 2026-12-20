@@ -4,7 +4,7 @@
  */
 import type { CapColor, FrameColor, Outfit } from './specs';
 
-export interface Badge {
+interface Badge {
   id: string;
   title: string;
   /** How it is earned, shown on the badge. */
@@ -32,7 +32,7 @@ export const BADGES: Badge[] = [
 ];
 
 /** Something Specs can wear, and what unlocks it. */
-export type ItemId =
+type ItemId =
   | `frame:${FrameColor}`
   | 'beanie'
   | 'scarf'

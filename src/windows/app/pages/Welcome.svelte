@@ -174,19 +174,6 @@
   .btn {
     height: 36px;
     padding: 0 16px;
-    border-radius: 8px;
-    border: 1px solid var(--field-border);
-    background: var(--field);
     font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .btn:hover {
-    background: var(--hover);
-  }
-  .btn.primary {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-    color: #fff;
   }
 </style>

@@ -31,7 +31,7 @@ export const DEFAULT_OUTFIT: Outfit = {
   cap: 'navy',
 };
 
-export interface SpecsOptions {
+interface SpecsOptions {
   mood: Mood;
   outfit?: Outfit;
   /** The nightcap, worn late at night (about 10 pm to 6 am). */
@@ -49,14 +49,14 @@ const LINE = '#2f5b78';
 const INK = '#17232b';
 const BLUSH = '#f6a8b0';
 
-export const FRAME_COLORS: Record<FrameColor, string> = {
+const FRAME_COLORS: Record<FrameColor, string> = {
   classic: '#2f5b78',
   coral: '#e0645a',
   mint: '#2f9c7e',
   gold: '#d4a017',
 };
 
-export const CAP_COLORS: Record<CapColor, string> = {
+const CAP_COLORS: Record<CapColor, string> = {
   navy: '#3d6d92',
   plum: '#8a4f9e',
   sunset: '#e8875a',

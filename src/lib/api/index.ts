@@ -1,9 +1,7 @@
-import { isTauri } from '../platform';
+import { isTauri } from '../env';
 import type { DaySummary, Progress, Settings, SettingsView, TodaySummary, UpdateInfo, Wrapped } from './types';
 
-export { isTauri };
 export type * from './types';
-export { DEFAULT_SETTINGS, LIMITS } from './types';
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import('@tauri-apps/api/core');

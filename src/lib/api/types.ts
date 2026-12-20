@@ -1,4 +1,4 @@
-import type { Outfit } from '../specs';
+import { DEFAULT_OUTFIT, type Outfit } from '../specs';
 import type { Voice } from '../voice';
 
 export type { Outfit, Voice };
@@ -144,7 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomed: false,
   voice: 'bestie',
   breathing: false,
-  outfit: { frame: 'classic', beanie: false, scarf: false, shades: false, plant: false, cap: 'navy' },
+  outfit: { ...DEFAULT_OUTFIT },
   shortcut: 'Ctrl+Alt+Shift+B',
   exercises: true,
   facts: true,

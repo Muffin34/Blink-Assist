@@ -4,11 +4,13 @@
  * cheered is remembered in this window's storage, on this PC only.
  */
 import type { Records } from './api/types';
+import { addDays, weekday } from './days';
+import { plural } from './format';
 import type { Voice } from './voice';
 
 export const SEEN_KEY = 'blink-assist.records';
 
-export type RecordKind = keyof Records;
+type RecordKind = keyof Records;
 
 /** The records last cheered, and the day or week each stays quiet through after a cheer. */
 export interface Seen extends Records {
@@ -22,7 +24,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 /** The period a record grows within: the day for the best day, else the week (from Monday). */
 export function periodKey(kind: RecordKind, now: Date): string {
   if (kind === 'bestDay') return ymd(now);
-  return ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
+  return ymd(addDays(now, -weekday(now)));
 }
 
 /** The records that grew past one already seen, and not yet cheered in this day or week. No
@@ -71,14 +73,13 @@ export function writeSeen(store: Pick<Storage, 'setItem'> | null, s: Seen): void
   }
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** One line for the record just beaten, in Specs' voice. */
 export function recordLine(voice: Voice, kind: RecordKind, r: Records): string {
   const what = {
-    bestWeek: `Best week ever: ${plural(r.bestWeek, 'break', 'breaks')} taken.`,
-    bestStreak: `Longest streak ever: ${plural(r.bestStreak, 'day', 'days')}.`,
-    bestDay: `Best day ever: ${plural(r.bestDay, 'break', 'breaks')} taken.`,
+    bestWeek: `Best week ever: ${plural(r.bestWeek, 'break')} taken.`,
+    bestStreak: `Longest streak ever: ${plural(r.bestStreak, 'day')}.`,
+    bestDay: `Best day ever: ${plural(r.bestDay, 'break')} taken.`,
   }[kind];
   const tail = { calm: 'Well done.', bestie: 'We love to see it.', unhinged: 'Record shattered. Glass everywhere.' }[voice];
   return `New record! ${what} ${tail}`;
@@ -87,8 +88,8 @@ export function recordLine(voice: Voice, kind: RecordKind, r: Records): string {
 /** The records as the Specs page lists them. */
 export function recordRows(r: Records): { label: string; value: string }[] {
   return [
-    { label: 'best day', value: plural(r.bestDay, 'break', 'breaks') },
-    { label: 'best week', value: plural(r.bestWeek, 'break', 'breaks') },
-    { label: 'longest streak', value: plural(r.bestStreak, 'day', 'days') },
+    { label: 'best day', value: plural(r.bestDay, 'break') },
+    { label: 'best week', value: plural(r.bestWeek, 'break') },
+    { label: 'longest streak', value: plural(r.bestStreak, 'day') },
   ];
 }

@@ -3,6 +3,8 @@
  * does and counts never does.
  */
 
+import { plural } from './format';
+
 export type Voice = 'calm' | 'bestie' | 'unhinged';
 
 export const VOICES: { id: Voice; label: string; sample: string }[] = [
@@ -52,7 +54,7 @@ export function eyePrompt(r: number): string {
 export type Outcome = 'taken' | 'snoozed' | 'skipped';
 
 export function pillText(voice: Voice, outcome: Outcome, nextMinutes: number): string {
-  const mins = `${nextMinutes} minute${nextMinutes === 1 ? '' : 's'}`;
+  const mins = plural(nextMinutes, 'minute');
   switch (voice) {
     case 'calm':
       return {
@@ -83,7 +85,7 @@ export function keepText(voice: Voice): string {
   return { calm: 'Keep looking', bestie: 'Keep looking', unhinged: 'Stay out there' }[voice];
 }
 
-export interface GreetingFacts {
+interface GreetingFacts {
   hour: number;
   taken: number;
   due: number;

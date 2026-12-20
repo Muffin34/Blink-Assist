@@ -4,13 +4,13 @@
     deleteHistory,
     exportCsv,
     installUpdate,
-    LIMITS,
     playTestSound,
     setStartWithWindows,
     type Appearance,
     type Retention,
     type Settings,
   } from '../../../lib/api';
+  import { LIMITS } from '../../../lib/api/types';
   import { tick } from 'svelte';
   import { app, restore, save } from '../store.svelte';
   import { VOICES, type Voice } from '../../../lib/voice';
@@ -566,24 +566,6 @@
   .switch[aria-checked='true'] .knob {
     transform: translateX(18px);
   }
-  .btn {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 8px;
-    border: 1px solid var(--field-border);
-    background: var(--field);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .btn:hover {
-    background: var(--hover);
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
   .btn.danger {
     color: var(--danger);
   }
@@ -595,11 +577,6 @@
   .btn.keys {
     min-width: 96px;
     font-variant-numeric: tabular-nums;
-  }
-  .btn.primary {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-    color: #fff;
   }
   .btn.danger.solid {
     background: var(--danger);

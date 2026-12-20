@@ -1,12 +1,13 @@
 import { DEFAULT_OUTFIT, isNightcapHour, specsSvg, type Mood, type Outfit } from '../../lib/specs';
-import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, type Voice } from '../../lib/voice';
+import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, type Outcome, type Voice } from '../../lib/voice';
 import { factAt } from '../../lib/facts';
+import { plural } from '../../lib/format';
 import { activityAt, type Activity } from './rotation';
 
 export type { Activity };
 
 /** What the card shows. Matches `CardState` in src-tauri/src/reminder.rs. */
-export type Outcome = 'taken' | 'snoozed' | 'skipped';
+export type { Outcome };
 export interface CardState {
   phase: 'run' | 'done';
   remainingMs: number;
@@ -38,23 +39,23 @@ export interface CardState {
 }
 
 /** A hold this long earns a "that was a long one" card. Matches reminder.rs. */
-export const LONG_HOLD_MINUTES = 30;
+const LONG_HOLD_MINUTES = 30;
 /** One slow blink in the blink-along (matches specs.css). */
-export const BLINK_MS = 2000;
+const BLINK_MS = 2000;
 /** Each half of "near, then far". */
-export const NEAR_FAR_MS = 5000;
+const NEAR_FAR_MS = 5000;
 
 /** "2 hours", "1 hour 15 minutes", "45 minutes". */
 export function duration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  const hs = h ? `${h} hour${h === 1 ? '' : 's'}` : '';
-  const ms = m ? `${m} minute${m === 1 ? '' : 's'}` : '';
+  const hs = h ? plural(h, 'hour') : '';
+  const ms = m ? plural(m, 'minute') : '';
   return [hs, ms].filter(Boolean).join(' ') || '0 minutes';
 }
 
 /** The words and Specs' pose for one moment of a running card. */
-export interface Lines {
+interface Lines {
   title: string;
   prompt: string;
   status: string;
@@ -171,7 +172,7 @@ export function progress(s: Pick<CardState, 'remainingMs' | 'breakMs'>): number 
 }
 
 /** Morning, day, evening or night, for the hills behind the countdown. */
-export type TimeOfDay = 'morning' | 'day' | 'evening' | 'night';
+type TimeOfDay = 'morning' | 'day' | 'evening' | 'night';
 export function timeOfDay(hour: number): TimeOfDay {
   if (hour >= 5 && hour < 10) return 'morning';
   if (hour >= 10 && hour < 17) return 'day';
@@ -182,7 +183,7 @@ export function timeOfDay(hour: number): TimeOfDay {
 /** How long Specs waves when the card first appears. */
 export const HELLO_MS = 1600;
 /** One breath in, or out, on the breathing ring (matches reminder.css). */
-export const BREATH_MS = 4000;
+const BREATH_MS = 4000;
 
 /** Specs' mood for a state; `shownMs` is how long the card has been up. */
 export function moodFor(s: Pick<CardState, 'phase' | 'paused' | 'outcome'>, shownMs: number): Mood {
@@ -194,7 +195,7 @@ export function moodFor(s: Pick<CardState, 'phase' | 'paused' | 'outcome'>, show
 }
 
 /** Things picked once per card, so the words don't change while it is up. */
-export interface CardLook {
+interface CardLook {
   /** Random numbers in [0, 1) for the title and the eye prompt. */
   r1: number;
   r2: number;

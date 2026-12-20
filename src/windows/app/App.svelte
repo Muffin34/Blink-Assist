@@ -1,6 +1,7 @@
 <script lang="ts">
   import { applyTheme, resolveTheme, type Theme } from '../../lib/theme';
-  import { isTauri, windowAction } from '../../lib/platform';
+  import { isTauri } from '../../lib/env';
+  import { windowAction } from '../../lib/platform';
   import { app, followSettings, loadSettings, save } from './store.svelte';
   import Today from './pages/Today.svelte';
   import History from './pages/History.svelte';

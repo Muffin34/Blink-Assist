@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getProgress, type Progress } from '../../../lib/api';
   import { recordRows } from '../../../lib/records';
+  import { plural } from '../../../lib/format';
   import { BADGES, ITEMS, nextUnlock, onlyUnlocked, toggleItem, wearing, type Item } from '../../../lib/progress';
   import { DEFAULT_OUTFIT, isNightcapHour, plantStage, type Outfit } from '../../../lib/specs';
   import Mascot from '../components/Mascot.svelte';
@@ -72,18 +73,18 @@
           <dt>current streak</dt>
           <dd>
             <Flame lit={current > 0} bandaged={progress.streak.bandaged} />
-            {current} {current === 1 ? 'day' : 'days'}
+            {plural(current, 'day')}
           </dd>
         </div>
-        <div><dt>longest streak</dt><dd>{best} {best === 1 ? 'day' : 'days'}</dd></div>
+        <div><dt>longest streak</dt><dd>{plural(best, 'day')}</dd></div>
         <div><dt>breaks taken</dt><dd>{progress.totalTaken.toLocaleString()}</dd></div>
       </dl>
       <p class="rule">
         A good day is three in four breaks taken. Days with fewer than 3 breaks don't count either way, and one rough day
         a week is forgiven{progress.streak.bandaged ? ' (used this week, hence the bandage)' : ''}.
-        {#if next}<br /><strong>{next.days - best} more {next.days - best === 1 ? 'day' : 'days'}</strong> on your best streak unlocks
+        {#if next}<br /><strong>{plural(next.days - best, 'more day')}</strong> on your best streak unlocks
           {next.label}.{/if}
-        <br />{#if nextDecor}<strong>{nextDecor.left} more {nextDecor.left === 1 ? 'break' : 'breaks'}</strong> brings {nextDecor.item.label}
+        <br />{#if nextDecor}<strong>{plural(nextDecor.left, 'more break')}</strong> brings {nextDecor.item.label}
           into his room.{:else}His room is all done. Cozy.{/if}
       </p>
     </div>
@@ -324,20 +325,5 @@
     margin: 8px 0 0;
     font-size: 13px;
     color: var(--danger);
-  }
-  .btn {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 8px;
-    border: 1px solid var(--field-border);
-    background: var(--field);
-    color: var(--ink);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .btn:hover {
-    background: var(--hover);
   }
 </style>

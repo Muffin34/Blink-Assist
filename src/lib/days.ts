@@ -22,7 +22,7 @@ export function addDays(date: Date, n: number): Date {
   return d;
 }
 
-export interface Cell {
+interface Cell {
   date: Date;
   /** null for days still to come this week. */
   day: DaySummary | null;
@@ -60,7 +60,7 @@ export function thisWeek(days: DaySummary[], today: Date): (number | null)[] {
   });
 }
 
-export interface Averages {
+interface Averages {
   /** Average share of breaks taken over days with breaks, or null. */
   share: number | null;
   /** Average screen minutes over days with screen time, or null. */

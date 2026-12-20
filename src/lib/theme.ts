@@ -1,4 +1,5 @@
-export type Appearance = 'system' | 'day' | 'night' | 'scheduled';
+import type { Appearance } from './api/types';
+
 export type Theme = 'day' | 'night';
 
 /** Parses "HH:MM" (24-hour) into minutes since midnight, or null if malformed. */

@@ -2,9 +2,9 @@
  * Specs' room: decor that arrives as breaks add up. It follows the total breaks taken,
  * which never goes down, so nothing once in the room ever leaves.
  */
-export type RoomItemId = 'rug' | 'poster' | 'lamp' | 'window' | 'shelf' | 'monstera';
+type RoomItemId = 'rug' | 'poster' | 'lamp' | 'window' | 'shelf' | 'monstera';
 
-export interface RoomItem {
+interface RoomItem {
   id: RoomItemId;
   label: string;
   /** Total breaks taken that bring it in. */

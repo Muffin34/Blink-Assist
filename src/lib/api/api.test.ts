@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, getHistory, getSettings, getToday, isTauri, setSettings } from './index';
+import { isTauri } from '../env';
+import { getHistory, getSettings, getToday, setSettings } from './index';
+import { DEFAULT_SETTINGS } from './types';
 
 describe('api in web mode', () => {
   it('is not Tauri without the Tauri globals', () => {

@@ -3,11 +3,12 @@
  * saved. Everything is drawn here, on this PC; nothing is uploaded.
  */
 import type { Wrapped } from './api/types';
+import { formatDuration, plural } from './format';
 import { specsSvg, type Outfit } from './specs';
 import type { Voice } from './voice';
 
-export const WRAPPED_W = 1080;
-export const WRAPPED_H = 1350;
+const WRAPPED_W = 1080;
+const WRAPPED_H = 1350;
 
 const NAVY = '#1d3447';
 const PANEL = '#264561';
@@ -25,14 +26,7 @@ export function weekLabel(startsDaysAgo: number, today: Date = new Date()): stri
   return `${month(start)} ${start.getDate()} \u2013 ${tail}`;
 }
 
-export function minutesText(m: number): string {
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  return r ? `${h} h ${r} min` : `${h} h`;
-}
-
-export interface WrappedStat {
+interface WrappedStat {
   value: string;
   label: string;
 }
@@ -41,21 +35,21 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 /** The numbers on the card, in order. */
 export function wrappedStats(w: Wrapped): WrappedStat[] {
-  const good = `${w.goodDays} good ${w.goodDays === 1 ? 'day' : 'days'}`;
+  const good = plural(w.goodDays, 'good day');
   return [
-    { value: minutesText(w.restMinutes), label: 'spent looking away' },
+    { value: formatDuration(w.restMinutes), label: 'spent looking away' },
     { value: `${w.taken} of ${w.due}`, label: `breaks taken, ${good}` },
     {
       value: w.bestDay == null ? '\u2013' : (WEEKDAYS[w.bestDay] ?? '\u2013'),
-      label: w.bestDay == null ? 'best day' : `best day, ${w.bestDayTaken} ${w.bestDayTaken === 1 ? 'break' : 'breaks'} taken`,
+      label: w.bestDay == null ? 'best day' : `best day, ${plural(w.bestDayTaken, 'break')} taken`,
     },
-    { value: w.longestStretchMinutes > 0 ? minutesText(w.longestStretchMinutes) : '\u2013', label: 'longest stretch without a break' },
-    { value: `${w.bestStreak} ${w.bestStreak === 1 ? 'day' : 'days'}`, label: 'longest streak' },
+    { value: w.longestStretchMinutes > 0 ? formatDuration(w.longestStretchMinutes) : '\u2013', label: 'longest stretch without a break' },
+    { value: plural(w.bestStreak, 'day'), label: 'longest streak' },
   ];
 }
 
 /** Specs' line at the bottom of the card. */
-export function wrappedLine(voice: Voice, w: Wrapped): string {
+function wrappedLine(voice: Voice, w: Wrapped): string {
   const share = w.due > 0 ? w.taken / w.due : 0;
   if (w.bestWeekEver && share >= 0.5) {
     return { calm: 'Your best week yet. Well done.', bestie: 'Best week EVER. Main character energy.', unhinged: 'Best week ever. Frame it. Tattoo it.' }[voice];
@@ -84,7 +78,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export interface WrappedLook {
+interface WrappedLook {
   outfit: Outfit;
   voice: Voice;
   today?: Date;

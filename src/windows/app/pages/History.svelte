@@ -259,20 +259,6 @@
   }
   .btn {
     height: 34px;
-    padding: 0 14px;
-    border-radius: 8px;
-    border: 1px solid var(--field-border);
-    background: var(--field);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .btn:hover {
-    background: var(--hover);
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
   }
   .note {
     margin: 8px 0 0;

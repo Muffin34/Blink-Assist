@@ -12,7 +12,6 @@ use crate::progress;
 use crate::scheduler::MIN;
 use crate::settings::{Settings, SettingsState};
 use crate::stats::{self, BreakRec, DayTotals, SpanRec};
-use crate::status;
 use crate::tray;
 
 /// The most days the History page can ask for.
@@ -95,9 +94,7 @@ pub struct SettingsView {
     pub shortcut_works: bool,
 }
 
-fn now() -> (u64, u64) {
-    (history::wall_now_ms(), status::local_ms_since_midnight())
-}
+use history::system_clock as now;
 
 fn hist(app: &AppHandle) -> Option<std::sync::Arc<history::History>> {
     app.state::<HistoryState>().0.clone()

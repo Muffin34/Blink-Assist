@@ -283,13 +283,7 @@ impl History {
         let Some(store) = guard.as_ref() else {
             return Default::default();
         };
-        let kept = store
-            .setting(crate::store::KEPT_PROGRESS_KEY)
-            .ok()
-            .flatten()
-            .map(|v| crate::progress::Kept::from_json(&v))
-            .unwrap_or_default();
-        (kept, store.earlier_taken().unwrap_or(0))
+        (read_kept(store), store.earlier_taken().unwrap_or(0))
     }
 
     /// Saves `new` in place of `read` (what `kept` returned), unless the saved value changed
@@ -299,13 +293,7 @@ impl History {
         let Some(store) = guard.as_ref() else {
             return;
         };
-        let now = store
-            .setting(crate::store::KEPT_PROGRESS_KEY)
-            .ok()
-            .flatten()
-            .map(|v| crate::progress::Kept::from_json(&v))
-            .unwrap_or_default();
-        if &now == read {
+        if &read_kept(store) == read {
             if let Ok(json) = serde_json::to_string(new) {
                 let _ = store.set_setting(crate::store::KEPT_PROGRESS_KEY, &json);
             }
@@ -393,7 +381,18 @@ fn totals(shared: &Shared, wall: u64, ms_since_midnight: u64) -> DayTotals {
 /// The wall clock and the local time of day, read together. A parameter so tests can fix it.
 type Clock = fn() -> (u64, u64);
 
-fn system_clock() -> (u64, u64) {
+/// What is kept past pruning: best streak, badges and records.
+fn read_kept(store: &crate::store::Store) -> crate::progress::Kept {
+    store
+        .setting(crate::store::KEPT_PROGRESS_KEY)
+        .ok()
+        .flatten()
+        .map(|v| crate::progress::Kept::from_json(&v))
+        .unwrap_or_default()
+}
+
+/// The wall clock and the local time of day, in ms.
+pub(crate) fn system_clock() -> (u64, u64) {
     (wall_now_ms(), crate::status::local_ms_since_midnight())
 }
 

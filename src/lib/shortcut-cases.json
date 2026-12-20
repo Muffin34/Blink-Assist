@@ -1,0 +1,5 @@
+{
+  "comment": "Shared by src/lib/shortcut.test.ts and src-tauri/src/settings.rs, so both checks agree.",
+  "good": ["", "Ctrl+Alt+Shift+B", "Alt+Shift+F9", "Ctrl+1", "Win+Ctrl+K", "Ctrl+F12", "Ctrl+Alt+F5", "Alt+B", "Ctrl+Shift+7"],
+  "bad": ["B", "Shift+B", "Win+B", "Ctrl+Ctrl+B", "Ctrl+Alt+b", "Ctrl+Alt+Esc", "Ctrl+F13", "Ctrl+F01", "Ctrl+F0", "Ctrl+Alt+", "+B", "Ctrl+Alt+BB", "Ctrl+Alt+\u00e9", "Ctrl+Meta+B", "Ctrl+Alt+B", "Ctrl+Alt+4", "Ctrl++B", "Ctrl+Alt+Shift+Ctrl+B"]
+}

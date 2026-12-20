@@ -6,7 +6,7 @@ The plan is in [SPEC.md](SPEC.md). The approved design is a private storyboard c
 
 ## Meet Specs
 
-Version 0.3.0 adds Specs, a small round friend in glasses who lives on the reminder card, in the tray and in the app. Specs waves, looks away with you and cheers when you finish. They change with the time of day, wear a nightcap late at night and catch snow in December. Pick how the card talks to you (Calm, Bestie or Unhinged), turn on a breathing guide, and press Ctrl+Alt+B (or your own shortcut) to take a break any time. Keep a streak with one free miss a week, earn 14 badges, unlock frames, hats and a plant for Specs, and share a weekly Wrapped picture. All of it is worked out on your PC.
+Version 0.3.0 adds Specs, a small round friend in glasses who lives on the reminder card, in the tray and in the app. Specs waves, looks away with you and cheers when you finish. They change with the time of day, wear a nightcap late at night and catch snow in December. Pick how the card talks to you (Calm, Bestie or Unhinged), turn on a breathing guide, and press Ctrl+Alt+Shift+B (or your own shortcut) to take a break any time. Keep a streak with one free miss a week, earn 14 badges, unlock frames, hats and a plant for Specs, and share a weekly Wrapped picture. All of it is worked out on your PC.
 
 ## Status
 

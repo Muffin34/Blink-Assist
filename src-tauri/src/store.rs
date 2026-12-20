@@ -11,6 +11,10 @@ use crate::recorder::{BreakOutcome, BreakRow};
 use crate::stats::{BreakRec, SpanRec};
 
 /// Schema changes, in order. Index + 1 is the schema version after it runs.
+/// Settings keys of what was earned from history (`progress.rs`), deleted with it.
+pub const EARLIER_TAKEN_KEY: &str = "earlier_taken";
+pub const KEPT_PROGRESS_KEY: &str = "progress";
+
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_init.sql")];
 
 /// Rows older than this are deleted at startup (SPEC.md 6: one year).
@@ -302,17 +306,40 @@ impl Store {
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
     }
 
-    /// Deletes rows that ended before `before` (unix ms). Returns how many went.
+    /// Deletes rows that ended before `before` (unix ms). Returns how many went. The breaks
+    /// taken among them are added to the count of earlier ones, for badges and totals.
     pub fn prune(&self, before: u64) -> Result<usize, rusqlite::Error> {
-        let b = self.conn.execute(
+        // One transaction, so a break is never counted without being deleted, or the reverse.
+        let tx = self.conn.unchecked_transaction()?;
+        let taken: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM breaks WHERE ended_at < ?1 AND outcome = ?2",
+            params![ms(before), BreakOutcome::Taken.as_str()],
+            |r| r.get(0),
+        )?;
+        if taken > 0 {
+            let total = self
+                .earlier_taken()?
+                .saturating_add(u32::try_from(taken).unwrap_or(u32::MAX));
+            self.set_setting(EARLIER_TAKEN_KEY, &total.to_string())?;
+        }
+        let b = tx.execute(
             "DELETE FROM breaks WHERE ended_at < ?1",
             params![ms(before)],
         )?;
-        let s = self.conn.execute(
+        let s = tx.execute(
             "DELETE FROM active_spans WHERE end_at < ?1",
             params![ms(before)],
         )?;
+        tx.commit()?;
         Ok(b + s)
+    }
+
+    /// Breaks taken in history that has since been pruned.
+    pub fn earlier_taken(&self) -> Result<u32, rusqlite::Error> {
+        Ok(self
+            .setting(EARLIER_TAKEN_KEY)?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0))
     }
 
     /// A saved setting's value (SPEC.md 6: a JSON value per key).
@@ -336,12 +363,18 @@ impl Store {
     }
 
     /// Deletes every break and stretch of screen time, then rewrites the file so the
-    /// deleted rows are gone from the disk too, not just marked free. Settings stay.
+    /// deleted rows are gone from the disk too, not just marked free. Settings stay; what was
+    /// earned from the history (badges, best streak) goes.
     /// Copies of the file once set aside as damaged hold old history too, so they go.
     pub fn delete_history(&mut self) -> Result<(), rusqlite::Error> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM breaks", [])?;
         tx.execute("DELETE FROM active_spans", [])?;
+        // What was earned from that history goes with it.
+        tx.execute(
+            "DELETE FROM settings WHERE key IN (?1, ?2)",
+            params![EARLIER_TAKEN_KEY, KEPT_PROGRESS_KEY],
+        )?;
         tx.commit()?;
         // In WAL mode VACUUM writes the rebuilt file into the journal, so fold the journal
         // into the main file afterwards, and empty it.
@@ -741,5 +774,19 @@ mod tests {
         assert_eq!(s.prune(5_000_000).unwrap(), 2);
         assert_eq!(s.breaks_between(0, u64::MAX / 2).unwrap().len(), 1);
         assert_eq!(s.spans_between(0, u64::MAX / 2).unwrap().len(), 1);
+        // The pruned taken break is remembered, and pruning again doesn't count it twice.
+        assert_eq!(s.earlier_taken().unwrap(), 1);
+        s.prune(5_000_000).unwrap();
+        assert_eq!(s.earlier_taken().unwrap(), 1);
+    }
+
+    #[test]
+    fn deleting_history_forgets_what_it_earned() {
+        let mut s = Store::open_in_memory().unwrap();
+        s.set_setting(EARLIER_TAKEN_KEY, "40").unwrap();
+        s.set_setting(KEPT_PROGRESS_KEY, "{}").unwrap();
+        s.delete_history().unwrap();
+        assert_eq!(s.earlier_taken().unwrap(), 0);
+        assert_eq!(s.setting(KEPT_PROGRESS_KEY).unwrap(), None);
     }
 }

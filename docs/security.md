@@ -80,7 +80,10 @@ fixed, and what was deliberately left as it is.
 
 - **The keyboard shortcut.** "Take a break now" is a system-wide hotkey registered from Rust
   with the global-shortcut plugin. Its text must match Ctrl or Alt, optional Shift and Win, and
-  one letter, digit or F1 to F12, checked in Rust before it is saved. Pressing it can only start
+  one letter, digit or F1 to F12, checked in Rust before it is saved. Ctrl+Alt with a letter or
+  digit also needs Shift, because Ctrl+Alt is AltGr on many keyboards and would otherwise take
+  away a character people type (the default is Ctrl+Alt+Shift+B). Registering and removing it
+  happen on the main thread, where the plugin's key handler runs, so they can't deadlock. Pressing it can only start
   a break. No window gets the plugin's permissions, and a test fails the build if one does. It
   reads no keys other than its own combination.
 - **Saving the Wrapped picture.** `save_image` takes raw bytes, not JSON, refuses anything that

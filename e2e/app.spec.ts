@@ -230,13 +230,16 @@ test('voice, breathing guide and the break shortcut are settings', async ({ page
   await expect(breathing).toHaveAttribute('aria-checked', 'true');
 
   const keys = page.getByRole('button', { name: /Take a break now/ });
-  await expect(keys).toContainText('Ctrl+Alt+B');
+  await expect(keys).toContainText('Ctrl+Alt+Shift+B');
   await keys.click();
   await expect(keys).toContainText('Press keys');
   await page.keyboard.press('Shift+K');
   await expect(page.getByText('Hold Ctrl or Alt')).toBeVisible();
+  // Ctrl+Alt is AltGr on many keyboards, so with a letter it needs Shift.
   await page.keyboard.press('Control+Alt+K');
-  await expect(keys).toContainText('Ctrl+Alt+K');
+  await expect(page.getByText('hold Shift too')).toBeVisible();
+  await page.keyboard.press('Control+Alt+Shift+K');
+  await expect(keys).toContainText('Ctrl+Alt+Shift+K');
   await page.getByRole('button', { name: 'Turn off' }).click();
   await expect(keys).toContainText('Set shortcut');
 });

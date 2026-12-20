@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BADGES, ITEMS, nextUnlock, onlyUnlocked, toggleItem, wearing } from './progress';
 import { DEFAULT_OUTFIT } from './specs';
 
 describe('Specs grows with you', () => {
   it('has a text for every badge Rust can give', () => {
-    const ids = BADGES.map((b) => b.id);
-    expect(new Set(ids).size).toBe(14);
-    expect(ids).toContain('night-owl');
-    expect(ids).toContain('zero-skips-monday');
+    // The same ids, in the same order, as BADGES in src-tauri/src/progress.rs.
+    const rs = readFileSync(new URL('../../src-tauri/src/progress.rs', import.meta.url), 'utf8');
+    const list = /pub const BADGES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rs)?.[1] ?? '';
+    const rustIds = [...list.matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
+    expect(rustIds.length).toBe(14);
+    expect(BADGES.map((b) => b.id)).toEqual(rustIds);
   });
 
   it('unlocks items with the best streak and with badges', () => {

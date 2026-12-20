@@ -147,7 +147,7 @@
       recording = false;
       void commit('shortcut', { shortcut: sc });
     } else if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
-      errors = { ...errors, shortcut: 'Hold Ctrl or Alt, then press a letter, a number or F1 to F12.' };
+      errors = { ...errors, shortcut: 'Hold Ctrl or Alt, then press a letter, a number or F1 to F12. With Ctrl and Alt together, hold Shift too.' };
     }
   }
   const voiceSample = $derived(VOICES.find((v) => v.id === s?.voice)?.sample ?? '');
@@ -335,7 +335,10 @@
             {/if}
           </div>
         </div>
-        {#if errors.shortcut}<p class="error" id="shortcut-err" role="status">{errors.shortcut}</p>{/if}
+        {#if errors.shortcut}<p class="error" id="shortcut-err" role="status">{errors.shortcut}</p>
+        {:else if s.shortcut && !app.shortcutWorks}<p class="error" role="status">
+            Windows wouldn't take {s.shortcut}. Another app may be using it, so pick another.
+          </p>{/if}
         <div class="row">
           <span class="label">
             Version {__APP_VERSION__}

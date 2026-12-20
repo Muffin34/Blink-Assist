@@ -1,7 +1,8 @@
 /**
- * Global shortcuts as the Settings page writes them ("Ctrl+Alt+B"). The same rules as
+ * Global shortcuts as the Settings page writes them ("Ctrl+Alt+Shift+B"). The same rules as
  * `is_shortcut` in src-tauri/src/settings.rs: Ctrl or Alt, optional Shift and Win, then one
- * letter, digit or F1 to F12. Empty means no shortcut.
+ * letter, digit or F1 to F12. Ctrl+Alt is AltGr on many keyboards, so with a letter or digit
+ * it also needs Shift. Empty means no shortcut. Both are tested against shortcut-cases.json.
  */
 const MODS = ['Ctrl', 'Alt', 'Shift', 'Win'] as const;
 
@@ -16,7 +17,8 @@ export function isShortcut(s: string): boolean {
     parts.every((m) => (MODS as readonly string[]).includes(m)) &&
     new Set(parts).size === parts.length &&
     (parts.includes('Ctrl') || parts.includes('Alt'));
-  return keyOk && modsOk;
+  const altGr = parts.includes('Ctrl') && parts.includes('Alt') && key.length === 1;
+  return keyOk && modsOk && (!altGr || parts.includes('Shift'));
 }
 
 /** The shortcut a key press makes, or null while only modifiers are held or the key can't be used. */

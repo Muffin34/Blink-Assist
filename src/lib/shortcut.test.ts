@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isShortcut, shortcutFrom } from './shortcut';
+import cases from './shortcut-cases.json';
 
 const key = (code: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) => ({
   ctrlKey: false,
@@ -11,14 +12,15 @@ const key = (code: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey
 });
 
 describe('shortcuts', () => {
-  it('match the Rust rules', () => {
-    for (const ok of ['', 'Ctrl+Alt+B', 'Alt+Shift+F9', 'Ctrl+1', 'Win+Ctrl+K', 'Ctrl+F12']) expect(isShortcut(ok)).toBe(true);
-    for (const bad of ['B', 'Shift+B', 'Win+B', 'Ctrl+Ctrl+B', 'Ctrl+Alt+b', 'Ctrl+Alt+Esc', 'Ctrl+F13', 'Ctrl+Alt+', '+B'])
-      expect(isShortcut(bad)).toBe(false);
+  it('match the Rust rules (the same cases are checked in settings.rs)', () => {
+    for (const ok of cases.good) expect(isShortcut(ok), ok).toBe(true);
+    for (const bad of cases.bad) expect(isShortcut(bad), bad).toBe(false);
   });
 
   it('turns a key press into a shortcut', () => {
-    expect(shortcutFrom(key('KeyB', { ctrlKey: true, altKey: true }))).toBe('Ctrl+Alt+B');
+    expect(shortcutFrom(key('KeyB', { ctrlKey: true, altKey: true, shiftKey: true }))).toBe('Ctrl+Alt+Shift+B');
+    // AltGr arrives as Ctrl+Alt: typing a character with it is not a shortcut.
+    expect(shortcutFrom(key('KeyB', { ctrlKey: true, altKey: true }))).toBeNull();
     expect(shortcutFrom(key('Digit4', { altKey: true, shiftKey: true }))).toBe('Alt+Shift+4');
     expect(shortcutFrom(key('F5', { ctrlKey: true }))).toBe('Ctrl+F5');
     expect(shortcutFrom(key('KeyB'))).toBeNull();

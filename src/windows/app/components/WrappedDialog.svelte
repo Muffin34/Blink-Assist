@@ -20,11 +20,30 @@
     );
   });
 
+  // Copy and Save wait for the picture. It is drawn off screen and shown only if no newer
+  // draw has started, so two draws (the outfit changed meanwhile) never mix.
+  let ready = $state(false);
+  let drawn = 0;
   $effect(() => {
     if (!data || !canvas) return;
-    void drawWrapped(canvas, data, {
+    const target = canvas;
+    const token = ++drawn;
+    ready = false;
+    const off = document.createElement('canvas');
+    off.width = target.width;
+    off.height = target.height;
+    void drawWrapped(off, data, {
       outfit: app.settings?.outfit ?? DEFAULT_OUTFIT,
       voice: app.settings?.voice ?? 'bestie',
+    }).then(() => {
+      if (token !== drawn) return;
+      const ctx = target.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, target.width, target.height);
+      ctx.drawImage(off, 0, 0);
+      ready = true;
+    }, () => {
+      if (token === drawn) note = "The picture couldn't be drawn. Close this and try again.";
     });
   });
 
@@ -40,7 +59,7 @@
   async function copy() {
     note = '';
     try {
-      if (!canvas) return;
+      if (!canvas || !ready) return;
       const blob = await canvasPng(canvas);
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       note = 'Copied. Paste it anywhere.';
@@ -52,7 +71,7 @@
   async function save() {
     note = '';
     try {
-      if (!canvas) return;
+      if (!canvas || !ready) return;
       const bytes = new Uint8Array(await (await canvasPng(canvas)).arrayBuffer());
       const name = await saveImage(bytes);
       if (name) note = `Saved as ${name}.`;
@@ -80,8 +99,8 @@
       <p class="note">{minutesText(data.restMinutes)} of looking away last week. Made on this PC; nothing is uploaded.</p>
     {/if}
     <div class="actions">
-      <button type="button" class="btn primary" onclick={copy} disabled={!data}>Copy image</button>
-      <button type="button" class="btn" onclick={save} disabled={!data}>Save image</button>
+      <button type="button" class="btn primary" onclick={copy} disabled={!ready}>Copy image</button>
+      <button type="button" class="btn" onclick={save} disabled={!ready}>Save image</button>
       <span class="status" role="status">{note}</span>
     </div>
   {/if}

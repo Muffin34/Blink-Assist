@@ -75,10 +75,12 @@ export interface CardLook {
   month: number;
   /** When the card was first shown (ms, same clock as `now`). */
   shownAt: number | null;
+  /** When the breathing ring last started (it restarts after a pause), so the words match it. */
+  breathFrom: number | null;
 }
 
 export function newLook(now: Date = new Date(), rand: () => number = Math.random): CardLook {
-  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null };
+  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null };
 }
 
 // The last Specs drawn, so the drawing (and its animations) is only replaced when it changes.
@@ -111,7 +113,11 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   card.hidden = false;
   pill.hidden = true;
   card.classList.toggle('paused', s.paused);
-  card.classList.toggle('breathing', s.breathing && !s.paused);
+  const breathing = s.breathing && !s.paused;
+  // The ring's animation starts over whenever the class is added, so the count does too.
+  if (!breathing) look.breathFrom = null;
+  else if (look.breathFrom === null) look.breathFrom = now;
+  card.classList.toggle('breathing', breathing);
   card.dataset.tod = timeOfDay(look.hour);
   card.classList.toggle('snow', look.month === 11);
   drawSpecs(doc.getElementById('mascot')!, moodFor(s, shownMs), outfit, nightcap, 56);
@@ -121,6 +127,6 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   doc.getElementById('snooze')!.textContent = `Snooze ${s.snoozeMinutes} min`;
   doc.getElementById('left')!.textContent = `${secondsLeft(s.remainingMs)}s`;
   let status = s.paused ? pausedText(voice) : keepText(voice);
-  if (s.breathing && !s.paused) status = Math.floor(shownMs / BREATH_MS) % 2 === 0 ? 'Breathe in' : 'Breathe out';
+  if (breathing && look.breathFrom !== null) status = Math.floor((now - look.breathFrom) / BREATH_MS) % 2 === 0 ? 'Breathe in' : 'Breathe out';
   doc.getElementById('status')!.textContent = status;
 }

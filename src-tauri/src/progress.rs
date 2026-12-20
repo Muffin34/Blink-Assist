@@ -1,8 +1,9 @@
 //! Streaks and badges ("Specs grows with you"), worked out from the stored history each time
-//! they are asked for, so there is one source of truth and deleting history resets them.
-//! Pure, so the rules are tested without a database.
+//! they are asked for. History older than the retention is pruned, so what was earned is
+//! also kept ([`Kept`]) and only ever grows; deleting history resets it. Pure, so the rules
+//! are tested without a database.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::stats::DayTotals;
 
@@ -21,6 +22,46 @@ pub struct Streak {
     pub best: u32,
     /// This week's free miss has been used to keep the current streak going.
     pub bandaged: bool,
+}
+
+/// What has been earned, kept so pruning old history never takes it away.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Kept {
+    pub best: u32,
+    pub badges: Vec<String>,
+}
+
+impl Kept {
+    /// Reads the saved value; anything damaged counts as nothing kept.
+    pub fn from_json(s: &str) -> Self {
+        serde_json::from_str(s).unwrap_or_default()
+    }
+
+    /// Adds what was just worked out. True when anything new was kept.
+    pub fn merge(&mut self, best: u32, badges: &[&'static str]) -> bool {
+        let mut changed = false;
+        if best > self.best {
+            self.best = best;
+            changed = true;
+        }
+        for b in badges {
+            if !self.badges.iter().any(|k| k == b) {
+                self.badges.push((*b).to_owned());
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// The kept badges that are still badges, in the order of [`BADGES`].
+    pub fn badges(&self) -> Vec<&'static str> {
+        BADGES
+            .iter()
+            .copied()
+            .filter(|b| self.badges.iter().any(|k| k == b))
+            .collect()
+    }
 }
 
 /// The weekday of each day, oldest first, given the weekday of the last one.
@@ -90,9 +131,15 @@ pub const BADGES: [&str; 14] = [
     "blink-lord",
 ];
 
-/// The badges earned, in `BADGES` order.
-pub fn badges(days: &[DayTotals], wd: &[Weekday], best: u32) -> Vec<&'static str> {
-    let taken: u32 = days.iter().map(|d| d.taken).sum();
+/// The badges earned, in `BADGES` order. `earlier_taken` counts breaks taken in history
+/// that has since been pruned.
+pub fn badges(
+    days: &[DayTotals],
+    wd: &[Weekday],
+    best: u32,
+    earlier_taken: u32,
+) -> Vec<&'static str> {
+    let taken: u32 = days.iter().map(|d| d.taken).sum::<u32>() + earlier_taken;
     let late: u32 = days.iter().map(|d| d.late_taken).sum();
     let early: u32 = days.iter().map(|d| d.early_taken).sum();
     let counted = |d: &DayTotals| d.due >= MIN_DUE;
@@ -203,9 +250,9 @@ mod tests {
     #[test]
     fn no_history_means_no_streak_and_no_badges() {
         assert_eq!(streak(&[], &[]), Streak::default());
-        assert!(badges(&[], &[], 0).is_empty());
+        assert!(badges(&[], &[], 0, 0).is_empty());
         let days = vec![DayTotals::default(); 30];
-        assert!(badges(&days, &weekdays(30, 2), 0).is_empty());
+        assert!(badges(&days, &weekdays(30, 2), 0, 0).is_empty());
     }
 
     #[test]
@@ -215,7 +262,7 @@ mod tests {
         days[0].late_taken = 5;
         days[2].early_taken = 5;
         let wd = weekdays(3, 2);
-        let b = badges(&days, &wd, 3);
+        let b = badges(&days, &wd, 3, 0);
         assert_eq!(
             b,
             [
@@ -228,12 +275,29 @@ mod tests {
             ]
         );
         // Saturday, good: weekend warrior. A day of ten, all taken: flawless.
-        let b = badges(&[day(10, 10)], &[5], 1);
+        let b = badges(&[day(10, 10)], &[5], 1, 0);
         assert!(b.contains(&"weekend-warrior") && b.contains(&"flawless"));
         let lots = vec![day(40, 40); 30];
-        let b = badges(&lots, &weekdays(30, 6), 120);
+        let b = badges(&lots, &weekdays(30, 6), 120, 0);
         for id in ["golden-gaze", "hundred-club", "blink-lord", "eye-monk"] {
             assert!(b.contains(&id), "{id}");
         }
+        // Breaks from pruned history still count towards the totals.
+        assert!(badges(&[day(1, 1)], &[0], 0, 99).contains(&"hundred-club"));
+    }
+
+    #[test]
+    fn what_was_earned_is_kept_after_old_history_goes() {
+        let mut k = Kept::default();
+        assert!(k.merge(9, &["first-blink", "week-one"]));
+        assert!(!k.merge(3, &["first-blink"]));
+        assert_eq!(k.best, 9);
+        assert_eq!(k.badges(), vec!["first-blink", "week-one"]);
+        let k2 = Kept::from_json(&serde_json::to_string(&k).unwrap());
+        assert_eq!(k2, k);
+        assert_eq!(Kept::from_json("nope"), Kept::default());
+        // An id no longer known is ignored.
+        let k3 = Kept::from_json(r#"{"best":2,"badges":["gone","week-one"]}"#);
+        assert_eq!(k3.badges(), vec!["week-one"]);
     }
 }

@@ -97,7 +97,7 @@ export const mock = {
     return historyData(days);
   },
   async getSettings(): Promise<SettingsView> {
-    return { settings: { ...settings }, startWithWindows };
+    return { settings: { ...settings }, startWithWindows, shortcutWorks: true };
   },
   async setSettings(s: Settings): Promise<Settings> {
     validate(s);

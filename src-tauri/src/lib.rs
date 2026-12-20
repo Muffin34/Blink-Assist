@@ -119,7 +119,9 @@ pub fn run() {
             let history = open_history(app.handle());
             if history.is_none() {
                 // Without a history file the defaults are in use, shortcut included.
-                let _ = shortcut::set(app.handle(), &settings::Settings::default().shortcut);
+                // Setup runs on the main thread, so this works inline.
+                let _ =
+                    shortcut::set_on_main(app.handle(), &settings::Settings::default().shortcut);
             }
             app.manage(history::HistoryState(history.clone()));
             // Updates go to the tray and the card on the UI thread, in order (see ui.rs), and
@@ -174,15 +176,15 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
                     welcomed: true,
                     ..r.settings
                 };
-                let _ = shortcut::set(&app, &settings.shortcut);
+                let _ = shortcut::set_on_main(&app, &settings.shortcut);
                 commands::apply_settings(&app, settings, true);
                 // SPEC.md 4: Start with Windows is on unless the user turns it off.
                 tray::set_autostart(&app, true);
                 let _ = app_window::show_welcome(&app);
             } else {
-                // A shortcut Windows refuses now (another app took it) just stays unregistered;
-                // choosing it again in Settings says why.
-                let _ = shortcut::set(&app, &r.settings.shortcut);
+                // A shortcut Windows refuses now (another app took it) stays unregistered;
+                // Settings says so, and saving settings tries it again.
+                let _ = shortcut::set_on_main(&app, &r.settings.shortcut);
                 commands::apply_settings(&app, r.settings, false);
             }
         });

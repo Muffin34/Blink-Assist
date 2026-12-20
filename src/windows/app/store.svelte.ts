@@ -1,9 +1,10 @@
 import { getSettings, onSettingsChanged, restoreDefaults, setSettings, type Settings } from '../../lib/api';
 
 /** The settings this window shows, shared by the title bar, Settings page and Welcome. */
-export const app = $state<{ settings: Settings | null; startWithWindows: boolean; failed: boolean }>({
+export const app = $state<{ settings: Settings | null; startWithWindows: boolean; shortcutWorks: boolean; failed: boolean }>({
   settings: null,
   startWithWindows: true,
+  shortcutWorks: true,
   failed: false,
 });
 
@@ -12,6 +13,7 @@ export async function loadSettings(): Promise<void> {
     const view = await getSettings();
     app.settings = view.settings;
     app.startWithWindows = view.startWithWindows;
+    app.shortcutWorks = view.shortcutWorks;
   } catch {
     app.failed = true;
   }
@@ -51,6 +53,8 @@ export function save(patch: Partial<Settings>): Promise<string | null> {
     if (!app.settings) return 'Settings are still loading.';
     try {
       app.settings = await setSettings({ ...app.settings, ...patch });
+      // Every save tries a shortcut Windows refused before again.
+      if (!app.shortcutWorks || 'shortcut' in patch) app.shortcutWorks = (await getSettings()).shortcutWorks;
       return null;
     } catch (e) {
       return typeof e === 'string' ? e : e instanceof Error ? e.message : 'That change could not be saved.';

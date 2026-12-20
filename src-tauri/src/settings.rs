@@ -106,7 +106,7 @@ pub struct Settings {
     /// A slow breathing ring on the card.
     pub breathing: bool,
     pub outfit: Outfit,
-    /// The global shortcut for "Take a break now", like "Ctrl+Alt+B"; empty for none.
+    /// The global shortcut for "Take a break now", like "Ctrl+Alt+Shift+B"; empty for none.
     pub shortcut: String,
 }
 
@@ -128,10 +128,14 @@ impl Default for Settings {
             voice: Voice::Bestie,
             breathing: false,
             outfit: Outfit::default(),
-            shortcut: "Ctrl+Alt+B".into(),
+            shortcut: DEFAULT_SHORTCUT.into(),
         }
     }
 }
+
+/// Ctrl+Alt alone is AltGr on many keyboards (AltGr+B types "{" on Czech, Slovak and
+/// Hungarian ones), so the default adds Shift.
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+Shift+B";
 
 /// A shortcut as the Settings page writes it: modifiers and one key joined by "+", made of
 /// letters, digits and a few names only. Whether Windows accepts it is checked when it is
@@ -152,10 +156,14 @@ pub fn is_shortcut(s: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
         || (key.len() <= 3
             && key.starts_with('F')
+            && !key[1..].starts_with('0')
             && key[1..].parse::<u8>().is_ok_and(|n| (1..=12).contains(&n)));
     let distinct = mods.iter().enumerate().all(|(i, m)| !mods[..i].contains(m));
-    // A shortcut needs Ctrl or Alt, so it never swallows ordinary typing.
+    // A shortcut needs Ctrl or Alt, so it never swallows ordinary typing. Ctrl+Alt is AltGr
+    // on many keyboards, so with a letter or digit it also needs Shift.
+    let altgr = mods.contains(&"Ctrl") && mods.contains(&"Alt") && key.len() == 1;
     key_ok
+        && (!altgr || mods.contains(&"Shift"))
         && !mods.is_empty()
         && mods.iter().all(is_mod)
         && distinct
@@ -201,7 +209,7 @@ impl Settings {
             return Err("Night hours must be times like 19:00".into());
         }
         if !is_shortcut(&self.shortcut) {
-            return Err("That shortcut can't be used. Try Ctrl+Alt and a letter.".into());
+            return Err("That shortcut can't be used. Try Ctrl+Alt+Shift and a letter.".into());
         }
         Ok(())
     }
@@ -418,14 +426,14 @@ mod tests {
         assert_eq!(s.voice, Voice::Bestie);
         assert!(!s.breathing);
         assert_eq!(s.outfit, Outfit::default());
-        assert_eq!(s.shortcut, "Ctrl+Alt+B");
+        assert_eq!(s.shortcut, DEFAULT_SHORTCUT);
         // A damaged outfit or shortcut falls back alone.
         let s = Settings::from_json(
             r#"{"voice":"unhinged","outfit":{"frame":"rainbow"},"shortcut":"A"}"#,
         );
         assert_eq!(s.voice, Voice::Unhinged);
         assert_eq!(s.outfit, Outfit::default());
-        assert_eq!(s.shortcut, "Ctrl+Alt+B");
+        assert_eq!(s.shortcut, DEFAULT_SHORTCUT);
         let v: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).unwrap();
         assert_eq!(v["voice"], "bestie");
         assert_eq!(v["outfit"]["frame"], "classic");
@@ -434,32 +442,16 @@ mod tests {
 
     #[test]
     fn shortcuts_need_ctrl_or_alt_and_one_plain_key() {
-        for ok in [
-            "",
-            "Ctrl+Alt+B",
-            "Alt+Shift+F9",
-            "Ctrl+1",
-            "Win+Ctrl+K",
-            "Ctrl+F12",
-        ] {
-            assert!(is_shortcut(ok), "{ok}");
+        // The same cases as the Settings page's own check (src/lib/shortcut.test.ts).
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/lib/shortcut-cases.json")).unwrap();
+        for ok in cases["good"].as_array().unwrap() {
+            assert!(is_shortcut(ok.as_str().unwrap()), "{ok}");
         }
-        for bad in [
-            "B",
-            "Shift+B",
-            "Win+B",
-            "Ctrl+Ctrl+B",
-            "Ctrl+Alt+b",
-            "Ctrl+Alt+Esc",
-            "Ctrl+F13",
-            "Ctrl+Alt+",
-            "+B",
-            "Ctrl+Alt+BB",
-            "Ctrl+Alt+\u{e9}",
-            "Ctrl+Meta+B",
-        ] {
-            assert!(!is_shortcut(bad), "{bad}");
+        for bad in cases["bad"].as_array().unwrap() {
+            assert!(!is_shortcut(bad.as_str().unwrap()), "{bad}");
         }
+        assert!(is_shortcut(DEFAULT_SHORTCUT));
         let long = format!("{}B", "Ctrl+".repeat(10));
         assert!(!is_shortcut(&long));
         let s = Settings {

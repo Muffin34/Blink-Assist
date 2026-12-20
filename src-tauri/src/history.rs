@@ -277,6 +277,41 @@ impl History {
         (from, breaks, spans)
     }
 
+    /// What was earned and kept (best streak, badges), and the breaks taken in pruned history.
+    pub fn kept(&self) -> (crate::progress::Kept, u32) {
+        let guard = lock(&self.shared.store);
+        let Some(store) = guard.as_ref() else {
+            return Default::default();
+        };
+        let kept = store
+            .setting(crate::store::KEPT_PROGRESS_KEY)
+            .ok()
+            .flatten()
+            .map(|v| crate::progress::Kept::from_json(&v))
+            .unwrap_or_default();
+        (kept, store.earlier_taken().unwrap_or(0))
+    }
+
+    /// Saves `new` in place of `read` (what `kept` returned), unless the saved value changed
+    /// in between, e.g. because history was deleted.
+    pub fn keep(&self, read: &crate::progress::Kept, new: &crate::progress::Kept) {
+        let guard = lock(&self.shared.store);
+        let Some(store) = guard.as_ref() else {
+            return;
+        };
+        let now = store
+            .setting(crate::store::KEPT_PROGRESS_KEY)
+            .ok()
+            .flatten()
+            .map(|v| crate::progress::Kept::from_json(&v))
+            .unwrap_or_default();
+        if &now == read {
+            if let Ok(json) = serde_json::to_string(new) {
+                let _ = store.set_setting(crate::store::KEPT_PROGRESS_KEY, &json);
+            }
+        }
+    }
+
     /// Totals for the last `n` local days, oldest first; the last is today.
     pub fn days(&self, wall: u64, ms_since_midnight: u64, n: usize) -> Vec<DayTotals> {
         let today = day_bounds(wall, ms_since_midnight).0;
@@ -316,7 +351,7 @@ impl History {
             return [0; 24];
         };
         let (_, spans) = rows(&self.shared, starts[0], starts[starts.len() - 1]);
-        stats::screen_by_hour(starts, &spans)
+        stats::screen_by_hour(starts, &spans, crate::status::local_offset_ms)
     }
 
     /// Saves the settings (and prunes now if the retention got shorter). Never blocks.

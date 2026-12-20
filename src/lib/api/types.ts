@@ -83,13 +83,15 @@ export interface Settings {
   voice: Voice;
   breathing: boolean;
   outfit: Outfit;
-  /** Global shortcut for "Take a break now", like "Ctrl+Alt+B"; empty for none. */
+  /** Global shortcut for "Take a break now", like "Ctrl+Alt+Shift+B"; empty for none. */
   shortcut: string;
 }
 
 export interface SettingsView {
   settings: Settings;
   startWithWindows: boolean;
+  /** False when Windows wouldn't take the saved shortcut (another app has it). */
+  shortcutWorks: boolean;
 }
 
 /** Allowed ranges; the same as src-tauri/src/settings.rs. */
@@ -122,5 +124,5 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: 'bestie',
   breathing: false,
   outfit: { frame: 'classic', beanie: false, scarf: false, shades: false, plant: false, cap: 'navy' },
-  shortcut: 'Ctrl+Alt+B',
+  shortcut: 'Ctrl+Alt+Shift+B',
 };

@@ -86,6 +86,8 @@ pub struct DaySummary {
 pub struct SettingsView {
     pub settings: Settings,
     pub start_with_windows: bool,
+    /// False when Windows wouldn't take the saved shortcut (another app has it).
+    pub shortcut_works: bool,
 }
 
 fn now() -> (u64, u64) {
@@ -114,19 +116,35 @@ pub async fn get_today(app: AppHandle) -> TodaySummary {
 #[tauri::command]
 pub async fn get_progress(app: AppHandle) -> ProgressView {
     let Some(h) = hist(&app) else {
-        return progress_view(&[], &[]);
+        return progress_view(&[], &[], &mut progress::Kept::default(), 0);
     };
+    let (read, earlier) = h.kept();
     let (wall, since) = now();
     let (days, wd) = h.days_with_weekdays(wall, since, MAX_DAYS as usize);
-    progress_view(&days, &wd)
+    let mut kept = read.clone();
+    let view = progress_view(&days, &wd, &mut kept, earlier);
+    if kept != read {
+        h.keep(&read, &kept);
+    }
+    view
 }
 
-fn progress_view(days: &[DayTotals], wd: &[progress::Weekday]) -> ProgressView {
-    let streak = progress::streak(days, wd);
+/// Works out the streak and badges, adds them to what was kept (pruned history can't take
+/// them away), and shows the two together.
+fn progress_view(
+    days: &[DayTotals],
+    wd: &[progress::Weekday],
+    kept: &mut progress::Kept,
+    earlier_taken: u32,
+) -> ProgressView {
+    let mut streak = progress::streak(days, wd);
+    streak.best = streak.best.max(kept.best);
+    let badges = progress::badges(days, wd, streak.best, earlier_taken);
+    kept.merge(streak.best, &badges);
     ProgressView {
         streak,
-        badges: progress::badges(days, wd, streak.best),
-        total_taken: days.iter().map(|d| d.taken).sum(),
+        badges: kept.badges(),
+        total_taken: days.iter().map(|d| d.taken).sum::<u32>() + earlier_taken,
     }
 }
 
@@ -244,9 +262,11 @@ fn day_summary(t: &DayTotals) -> DaySummary {
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle) -> SettingsView {
+    let settings = app.state::<SettingsState>().get();
     SettingsView {
-        settings: app.state::<SettingsState>().get(),
+        shortcut_works: crate::shortcut::is_registered(&settings.shortcut),
         start_with_windows: crate::autostart::is_on(),
+        settings,
     }
 }
 
@@ -261,11 +281,14 @@ pub async fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings
         ..settings
     };
     // A new shortcut must be taken by Windows before it is saved; otherwise the old one stays.
+    // The same one is tried again if Windows refused it earlier (another app may have let go).
     if settings.shortcut != old.shortcut {
         if let Err(e) = crate::shortcut::set(&app, &settings.shortcut) {
             let _ = crate::shortcut::set(&app, &old.shortcut);
             return Err(e);
         }
+    } else if !crate::shortcut::is_registered(&settings.shortcut) {
+        let _ = crate::shortcut::set(&app, &settings.shortcut);
     }
     apply_settings(&app, settings.clone(), true);
     Ok(settings)
@@ -553,9 +576,22 @@ mod tests {
             (w.taken, w.due, w.rest_minutes, w.peak_hour),
             (0, 0, 0, None)
         );
-        let p = progress_view(&[], &[]);
+        let p = progress_view(&[], &[], &mut progress::Kept::default(), 0);
         assert_eq!(p.streak, progress::Streak::default());
         assert!(p.badges.is_empty());
+        // With the history pruned, what was earned and the breaks taken stay.
+        let mut kept = progress::Kept {
+            best: 12,
+            badges: vec!["week-one".into()],
+        };
+        let p2 = progress_view(&[], &[], &mut kept, 150);
+        assert_eq!(p2.streak.best, 12);
+        assert_eq!(p2.total_taken, 150);
+        assert_eq!(
+            p2.badges,
+            ["first-blink", "warming-up", "week-one", "hundred-club"]
+        );
+        assert!(kept.badges.contains(&"hundred-club".to_string()));
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["streak"]["bandaged"], false);
         assert!(v.get("totalTaken").is_some());

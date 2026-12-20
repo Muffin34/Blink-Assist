@@ -120,7 +120,7 @@ export function linesFor(
     case 'palm':
       return {
         title: 'Palming',
-        prompt: 'Rub your palms warm and cup them over closed eyes. I\u2019ll chime when done.',
+        prompt: `Rub your palms warm and cup them over closed eyes for ${Math.round(s.breakMs / 1000)} seconds.`,
         status: keep ?? 'Eyes closed, breathe',
         mood: s.paused ? 'peek' : 'palm',
         breathing: false,
@@ -133,7 +133,7 @@ export function linesFor(
       return {
         title: long ? 'That was a long one' : cardTitle(voice, look.r1),
         prompt: long
-          ? `You watched for ${duration(s.heldMinutes)}. Look far away and blink slowly.`
+          ? `That was ${duration(s.heldMinutes)} without a break. Look far away and blink slowly.`
           : `${eyePrompt(look.r2)} Blink slowly a few times.`,
         status,
         mood: away,

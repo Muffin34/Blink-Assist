@@ -47,6 +47,8 @@ All numbers are defaults the user can change in Settings.
 | Snooze length | 5 min |
 | Delay after leaving fullscreen before a held reminder shows | 10 s |
 | Card gives up (logged *missed*) if input continues for | 2 min |
+| Stand-up break (off by default), after this much screen time | 2 h, lasting 2 min |
+| Watching a video counts as screen time | on |
 
 ### Scheduler state machine (Rust, pure, testable with a fake clock)
 
@@ -72,6 +74,11 @@ All numbers are defaults the user can change in Settings.
 - `QUNS_QUIET_TIME` is ignored: Microsoft defines it as the first hour after a new account first signs in, not Do Not Disturb. Windows does not report Do Not Disturb / Focus through this call, and the only other source is undocumented. **Respecting Do Not Disturb is therefore not in v1** unless a documented way is found when testing on Windows.
 - The scheduler's clock is `GetTickCount64`, the same clock as the last-input time; it keeps running through sleep, so waking up resets the count.
 - Activity uses `GetLastInputInfo`. It only gives a timestamp of the last input. No keystrokes or mouse positions are ever read or stored.
+- **Watching (v0.4.0):** with no input, the screen time still counts while any app asks Windows to keep the display on (video players and browsers do this while a video plays; music players don't). This is the single system-wide flag `ES_DISPLAY_REQUIRED` from `CallNtPowerInformation(SystemExecutionState)`, readable by a standard user; which app holds it is never read. Input still pauses a break's countdown while watching. Watching stops counting 4 hours after the last real input (a video left looping overnight, or an app that always keeps the screen on), and never counts while the PC is locked.
+- **Away (v0.4.0):** a locked PC (`OpenInputDesktop` fails) or a running screen saver counts as away at once, so the clock resets as for a long idle.
+- **Long holds (v0.4.0):** a break held back 30 minutes or more (a fullscreen movie) shows as a plain look-away titled "That was a long one", with how long the stretch was.
+- **Stand-up break (v0.4.0):** off by default. After two hours of screen time, the next break is a two-minute stand-up break instead. Taking or skipping it starts the two hours again; snoozing keeps it due; being away resets it.
+- **Break activities (v0.4.0):** every other card is a small exercise, in turn: blink-along (Specs blinks every 2 s and counts), near and far (thumb, then far away, every 5 s), a figure 8 traced by a dot, and palming. The plain look-away comes between them. Each card may show one eye fact; all 30 show before any repeats. The card number lives in the card's own storage on this PC.
 
 ---
 
@@ -267,6 +274,7 @@ Every push measures these on Windows (CI job "Performance on Windows", `scripts/
 - **Supply chain**: lockfiles are committed. In CI, `cargo deny` checks advisories, yanked crates, licences and sources (crates.io only) for the Windows build, `npm audit` checks the npm packages, and both also run weekly. Every CI action is pinned to a commit.
 - **Installer**: NSIS, per-user install (no admin). Start with Windows writes only the current user's Run key. Uninstalling removes it, and when "Delete the application data" is ticked, also the history folder. CI checks this on every push.
 - **Specs update (M10–M12)**: the keyboard shortcut is a system-wide hotkey registered in Rust, checked against a fixed pattern (Ctrl or Alt, then a letter, digit or F1–F12); it only takes a break, and windows cannot register their own. `save_image` takes raw bytes, refuses anything that is not a PNG or over 8 MiB, and writes only to a path from the save dialog. Copy image uses the browser clipboard locally. Badges, streaks and Wrapped are computed from the local database; the best streak, badges and the count of breaks in pruned history are kept there too, so pruning never takes them away, and Delete history resets them. Nothing new goes online.
+- **v0.4.0**: the new signals are two yes/no flags (whether any app keeps the display on, and whether the desktop is locked or the screen saver runs); no app names or window titles are read. Personal records (best day, best week) are kept with the badges, so pruning never lowers them, and Delete history resets them. The card counter and the records already cheered live in each window's local storage on this PC. Nothing new goes online.
 - **Code signing**: an unsigned installer triggers a SmartScreen warning. Signing needs a certificate the owner buys; that's a later decision.
 - The M8 security review, its findings and what was fixed: [docs/security.md](docs/security.md).
 
@@ -291,6 +299,7 @@ Each milestone ends with its checks passing and a commit.
 | M10 | Specs on the reminder card: moods, outfits, time of day, voices (Calm, Bestie, Unhinged), breathing ring, break-now shortcut | Vitest and Playwright cover moods and voices; shortcut checked in Rust |
 | M11 | Streaks with a free weekly miss, 14 badges, the Specs page and wardrobe, weekly Wrapped card | Rust tests for streaks, badges and Wrapped; Playwright for the pages |
 | M12 | Specs in the tray icon, docs, review, release v0.3.0 | CI green; release published |
+| M13 | Break exercises, eye facts, stand-up break, watching and away detection, personal records, Sunday recap, Specs' room; release v0.4.0 | Rust, Vitest and Playwright tests; CI green; release published |
 
 **Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
 

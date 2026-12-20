@@ -3,7 +3,7 @@
   import { DEFAULT_OUTFIT, isNightcapHour, plantStage } from '../../../lib/specs';
   import { onlyUnlocked } from '../../../lib/progress';
   import { greeting } from '../../../lib/voice';
-  import { beaten, readSeen, recordLine, writeSeen } from '../../../lib/records';
+  import { beaten, cheer, readSeen, recordLine, settle, writeSeen } from '../../../lib/records';
   import Mascot from '../components/Mascot.svelte';
   import Flame from '../components/Flame.svelte';
   import WrappedDialog from '../components/WrappedDialog.svelte';
@@ -73,16 +73,18 @@
   })();
   let seen = $state(readSeen(store));
   $effect(() => {
-    if (progress && !seen) {
-      seen = progress.records;
-      writeSeen(store, progress.records);
+    if (!progress) return;
+    const next = seen ? settle(seen, progress.records, now) : { ...progress.records, quiet: {} };
+    if (next !== seen) {
+      seen = next;
+      writeSeen(store, next);
     }
   });
-  const record = $derived(progress && seen ? beaten(seen, progress.records)[0] : undefined);
+  const record = $derived(progress && seen ? beaten(seen, progress.records, now)[0] : undefined);
   function cheered() {
     if (!progress) return;
-    seen = progress.records;
-    writeSeen(store, progress.records);
+    seen = cheer(progress.records, now);
+    writeSeen(store, seen);
   }
   const date = $derived(now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
   const nowMin = $derived(now.getHours() * 60 + now.getMinutes());
@@ -133,7 +135,7 @@
       {:else}
         <p class="bubble">{line}</p>
       {/if}
-      {#if recapTime && openSpecs && !record}
+      {#if recapTime && openSpecs}
         <button type="button" class="wrapped-btn" onclick={() => (showWrapped = true)}>
           Your week, wrapped
         </button>

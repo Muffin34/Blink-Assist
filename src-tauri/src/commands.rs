@@ -206,7 +206,13 @@ fn wrapped(
             .map(|d| d.longest_stretch_minutes())
             .max()
             .unwrap_or(0),
-        best_week_ever: taken > 0 && taken >= ever,
+        // A first week is trivially the best: it needs an earlier week to beat. (The kept
+        // record may already hold this very week.)
+        best_week_ever: taken > 0
+            && taken >= ever
+            && (days[..start].iter().any(|d| d.taken > 0)
+                // History starts with this week: only the kept record knows what came before.
+                || (start == 0 && kept_best_week > 0)),
         starts_days_ago: (days.len() - start).saturating_sub(1) as u32,
         taken,
         due: week.iter().map(|d| d.due).sum(),
@@ -595,7 +601,9 @@ mod tests {
         // Monday took four, first among the days that tied.
         assert_eq!((w.best_day, w.best_day_taken), (Some(0), 4));
         assert_eq!(w.longest_stretch_minutes, 60);
-        assert!(w.best_week_ever);
+        // Nothing before that week to beat yet.
+        assert!(!w.best_week_ever);
+        assert!(wrapped(&days, &wd, 20, 20).best_week_ever);
         assert!(!wrapped(&days, &wd, 20, 26).best_week_ever);
     }
 

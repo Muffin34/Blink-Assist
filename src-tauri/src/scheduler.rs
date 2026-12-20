@@ -21,6 +21,9 @@ pub struct Config {
     pub standup_ms: u64,
     /// Count time watching a video (no input, but the screen kept awake) as screen time.
     pub count_watching: bool,
+    /// Watching stops counting this long after the last real input: a video left looping
+    /// overnight, or an app that always keeps the screen on, is not you watching.
+    pub watch_limit_ms: u64,
 }
 
 impl Default for Config {
@@ -37,6 +40,7 @@ impl Default for Config {
             standup_every_ms: None,
             standup_ms: 2 * MIN,
             count_watching: true,
+            watch_limit_ms: 4 * 60 * MIN,
         }
     }
 }
@@ -191,9 +195,11 @@ impl Scheduler {
 
     /// Whether the next tick at `now_ms` could read Windows' quiet state: only when a break
     /// is held, showing, or could fall due. Asking Windows costs a call to Explorer, so the
-    /// engine skips it the rest of the time (SPEC.md 7). Errs towards asking.
-    pub fn needs_quiet(&self, now_ms: u64, idle_ms: u64) -> bool {
+    /// engine skips it the rest of the time (SPEC.md 7). Errs towards asking. `s.quiet` is
+    /// not read.
+    pub fn needs_quiet(&self, s: &Sample) -> bool {
         let c = self.config;
+        let (now_ms, idle_ms) = (s.now_ms, self.idle(s));
         match self.state {
             State::Held { .. } | State::Breaking { .. } => true,
             State::Counting => {
@@ -207,6 +213,24 @@ impl Scheduler {
             }
             State::Snoozed { until } => now_ms >= until,
             State::Idle | State::Paused { .. } => false,
+        }
+    }
+
+    /// Whether watching counts as being here right now: on in Settings, something keeps
+    /// the screen on, the PC is not locked, and you touched it within the watch limit.
+    pub fn counts_watching(&self, s: &Sample) -> bool {
+        let c = self.config;
+        c.count_watching && s.watching && !s.gone && s.idle_ms < c.watch_limit_ms
+    }
+
+    /// The idle time the rules go by: none while watching counts, as if you had just
+    /// touched the mouse. Only the card's own countdown and the "missed" rule look at real
+    /// input.
+    fn idle(&self, s: &Sample) -> u64 {
+        if self.counts_watching(s) {
+            0
+        } else {
+            s.idle_ms
         }
     }
 
@@ -226,13 +250,7 @@ impl Scheduler {
         let dt = self.last_tick.map_or(0, |t| s.now_ms.saturating_sub(t));
         self.last_tick = Some(s.now_ms);
         let c = self.config;
-        // Watching a video counts as being here, as if you had just touched the mouse. Only
-        // the card's own countdown and the "missed" rule look at real input.
-        let idle = if s.watching && c.count_watching {
-            0
-        } else {
-            s.idle_ms
-        };
+        let idle = self.idle(&s);
         self.last_active = idle < c.active_window_ms;
         // Locked, the screen saver, sleep, hibernate or a stalled process: you were away.
         let away = s.gone || idle >= c.idle_reset_ms || dt >= c.idle_reset_ms;
@@ -764,9 +782,17 @@ mod tests {
         // Away: a plain 5 s sleep and no question to Windows, not a burst of short ticks.
         assert_eq!(sim.s.next_tick_ms(sim.now), TICK_COUNTING_MS);
         let idle = sim.now - sim.last_input;
-        assert!(!sim.s.needs_quiet(sim.now + 5_000, idle + 5_000));
+        let at = |idle_ms, watching| Sample {
+            now_ms: sim.now + 5_000,
+            idle_ms,
+            watching,
+            ..Sample::default()
+        };
+        assert!(!sim.s.needs_quiet(&at(idle + 5_000, false)));
         // Back: the next tick may make it due, so it asks.
-        assert!(sim.s.needs_quiet(sim.now + 5_000, 0));
+        assert!(sim.s.needs_quiet(&at(0, false)));
+        // Watching a video counts as back too: a fullscreen movie must hold the break.
+        assert!(sim.s.needs_quiet(&at(idle + 5_000, true)));
     }
 
     #[test]
@@ -804,13 +830,15 @@ mod tests {
                 _ => {}
             }
             let quiet = next(4) == 0;
+            let (watching, gone) = (next(3) == 0, next(20) == 0);
             let sample = |quiet| Sample {
                 now_ms: now,
                 idle_ms: now - last_input,
                 quiet,
-                ..Sample::default()
+                watching,
+                gone,
             };
-            if !s.needs_quiet(now, now - last_input) {
+            if !s.needs_quiet(&sample(false)) {
                 skipped += 1;
                 let mut other = s.clone();
                 let a = s.tick(sample(false));
@@ -1108,5 +1136,61 @@ mod tests {
         sim.s.snooze(sim.now);
         assert_eq!(sim.s.next_tick_ms(sim.now + 5 * MIN - 300), 300);
         assert_eq!(sim.s.next_tick_ms(sim.now + 6 * MIN), 50);
+    }
+
+    /// Ticks as the engine does: the quiet state is read only when `needs_quiet` asks.
+    fn engine_tick(
+        s: &mut Scheduler,
+        now_ms: u64,
+        idle_ms: u64,
+        watching: bool,
+        fullscreen: bool,
+    ) -> Option<Event> {
+        let mut sample = Sample {
+            now_ms,
+            idle_ms,
+            watching,
+            ..Sample::default()
+        };
+        sample.quiet = fullscreen && s.needs_quiet(&sample);
+        s.tick(sample)
+    }
+
+    #[test]
+    fn a_fullscreen_movie_never_flashes_the_card_through_the_quiet_check() {
+        let mut s = Scheduler::new(Config::default());
+        let stop = 18 * MIN;
+        let mut events = vec![];
+        let mut now = 0;
+        while now < 50 * MIN {
+            now += 5 * SEC;
+            let typing = now <= stop;
+            let idle = if typing { 0 } else { now - stop };
+            events.extend(engine_tick(&mut s, now, idle, !typing, !typing));
+        }
+        assert!(events.is_empty(), "{events:?}");
+        assert!(matches!(s.state, State::Held { .. }), "{:?}", s.state);
+    }
+
+    #[test]
+    fn a_video_left_playing_stops_counting_after_the_watch_limit() {
+        let mut s = Scheduler::new(Config::default());
+        let limit = s.config().watch_limit_ms;
+        engine_tick(&mut s, 5 * SEC, 0, false, false);
+        let mut now = 5 * SEC;
+        while now < limit + 10 * MIN {
+            now += 5 * SEC;
+            engine_tick(&mut s, now, now, true, false);
+        }
+        assert_eq!(s.state, State::Idle);
+        // A locked PC is never watching, whatever keeps the screen on.
+        let locked = Sample {
+            now_ms: now,
+            idle_ms: 0,
+            watching: true,
+            gone: true,
+            ..Sample::default()
+        };
+        assert!(!s.counts_watching(&locked));
     }
 }

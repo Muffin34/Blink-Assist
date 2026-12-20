@@ -53,7 +53,7 @@ describe('break activities', () => {
   it('says how long you watched after a long fullscreen stretch', () => {
     const l = linesFor({ ...base, heldMinutes: 125 }, 'eight', look, 5000, null);
     expect(l.title).toBe('That was a long one');
-    expect(l.prompt).toBe('You watched for 2 hours 5 minutes. Look far away and blink slowly.');
+    expect(l.prompt).toBe('That was 2 hours 5 minutes without a break. Look far away and blink slowly.');
     expect(linesFor({ ...base, heldMinutes: 29 }, 'look', look, 5000, null).title).not.toBe('That was a long one');
   });
 

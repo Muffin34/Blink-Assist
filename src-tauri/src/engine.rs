@@ -136,31 +136,29 @@ fn run(shared: &Shared, probe: &impl Probe) {
         let idle_ms = probe.idle_ms();
         let presence = probe.presence();
         let now_ms = activity::now_ms();
+        let sample = Sample {
+            now_ms,
+            idle_ms,
+            quiet: false,
+            watching: presence.watching,
+            gone: presence.gone,
+        };
         let (needs_quiet, respect) = {
             let g = lock(&shared.inner);
-            (
-                g.scheduler.needs_quiet(now_ms, idle_ms),
-                g.respect_fullscreen,
-            )
+            (g.scheduler.needs_quiet(&sample), g.respect_fullscreen)
         };
         let quiet = needs_quiet && respect && probe.quiet_state().is_quiet(respect);
 
         let mut g = lock(&shared.inner);
-        if (!needs_quiet && g.scheduler.needs_quiet(now_ms, idle_ms))
+        if (!needs_quiet && g.scheduler.needs_quiet(&sample))
             || (needs_quiet && g.respect_fullscreen != respect)
         {
             // A command or a setting changed while the lock was free: read again.
             continue;
         }
         g.last_idle_ms = idle_ms;
-        g.last_watching = presence.watching && g.scheduler.config().count_watching;
-        let event = g.scheduler.tick(Sample {
-            now_ms,
-            idle_ms,
-            quiet,
-            watching: presence.watching,
-            gone: presence.gone,
-        });
+        g.last_watching = g.scheduler.counts_watching(&sample);
+        let event = g.scheduler.tick(Sample { quiet, ..sample });
         g.emit(event, now_ms);
         let sleep = Duration::from_millis(g.scheduler.next_tick_ms(now_ms));
         let (mut g, _) = shared

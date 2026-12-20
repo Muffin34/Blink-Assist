@@ -23,7 +23,7 @@ From version 0.2.1, open **Settings → General** and click **Check for updates*
 To publish a version (owner):
 
 1. Bump `version` in `package.json` (and `src-tauri/Cargo.toml`), and write `docs/releases/vX.Y.Z.md`: it becomes the notes the app shows.
-2. Push to `main` or a `claude/` branch, then push a tag `vX.Y.Z` (or, on GitHub, **Releases → Draft a new release**, type the new tag, pick the branch, and **Publish**). CI runs every check, builds and signs the installer, and adds it to the release with `latest.json`.
+2. Push to `main` or `claude/amazing-galileo-ewcpfc`. When every check passes, CI makes the tag `vX.Y.Z` on that commit, builds and signs the installer, and publishes the release with `latest.json`. Nothing to click. (Pushing a tag `vX.Y.Z` by hand still works too.) A version that is already released, or older than the newest release, publishes nothing.
 
 Signing needs the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the private key of the public key in `src-tauri/tauri.conf.json`). Keep a backup of that key: without it, no further update can be signed.
 

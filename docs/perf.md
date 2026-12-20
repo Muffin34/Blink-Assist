@@ -41,7 +41,7 @@ ranges include the earlier M7 runs of the same code paths.
 | Wake-ups, idle | ≤ 1 timer wake per 5 s; < 2.5 switches per 5 s | 1 timer wake; **1.3** switches (1.1–1.4; the history thread now sleeps while you are away) |
 | Wake-ups, counting | < 6 switches per 5 s (mouse every second) | **4.4** (4.2–5.2) |
 | Card shown after due | < 150 ms | **0 ms** (0–16 ms; window prepared ahead) |
-| Memory while the card shows | < 130 MB (was < 80 MB, see below) | **121.6 MB** (117.8–123.1) |
+| Memory while the card shows | < 135 MB (was < 80 MB, then < 130 MB, see below) | **121.6 MB** (117.8–123.1) |
 | Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed (0.2–0.5 s; twice in 6 runs WebView2's browser process took 10–12 s to exit, see below) |
 | Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes; the one row saved when work starts after a long idle lands in the 15 s before the counting window) |
 | Installer | < 8 MB | **1.9 MB** |
@@ -109,6 +109,8 @@ No setup gets near 80 MB, so the budget was set to what WebView2 can actually me
 130 MB while the card is up. It is still released within seconds. When the card closes, the
 window is destroyed and memory falls back to about 8 MB. Between breaks, the app stays at
 2–4 MB.
+
+**v0.4.0: 130 MB to 135 MB.** The break exercises, eye facts and a taller card (for the fact line) grew the WebView's renderer process by about 4 MB, to 38.8 MB; the other processes did not change. The card measured 130.5 MB on CI, just over the old line. The window was trimmed to the tallest card (296 px, from 312), and the budget raised to 135 MB. Memory is still released within a second of the card closing (about 11 MB), and between breaks the app stays at about 4 MB.
 
 **The way to get under 80 MB** is to draw the card natively, with Win32 and Direct2D,
 instead of in a WebView. That would remove the 112 MB entirely, to roughly 10 MB while

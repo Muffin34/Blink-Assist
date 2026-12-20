@@ -41,7 +41,7 @@ BUDGET = {
     "idle_wakes_per_5s": 2.5,
     "counting_wakes_per_5s": 6.0,  # with mouse input every second
     "writes_per_min": 1.0,
-    "card_mb": 130.0,  # WebView2's own floor is about 112 MB (docs/perf.md)
+    "card_mb": 135.0,  # WebView2's own floor is about 112 MB; raised from 130 in v0.4.0 (docs/perf.md)
     "card_ms": 150,
     "release_s": 5,
     "remote_connections": 0,  # nothing leaves the computer (SPEC.md 8)

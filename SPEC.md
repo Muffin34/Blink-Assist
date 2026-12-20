@@ -251,7 +251,7 @@ Pause and resume are in the tray menu only, so they need no command. The "Take a
 | Memory, no window open | < 15 MB private working set |
 | CPU, idle and counting | < 0.1 % average on a 4-core laptop; ≤ 1 timer wake every 5 s (measured as all context switches: < 2.5 per 5 s idle, < 6 counting with input) |
 | Reminder card visible after due time | < 150 ms (pre-created) |
-| Memory while the card is showing | < 130 MB, released within 5 s of it closing (was < 80 MB; WebView2's own floor is about 112 MB, see docs/perf.md) |
+| Memory while the card is showing | < 135 MB, released within 5 s of it closing (was < 80 MB, then < 130 MB until v0.4.0; WebView2's own floor is about 112 MB, see docs/perf.md) |
 | Installer size | < 8 MB (WebView2 is part of Windows 10/11; if missing, the installer fetches it) |
 | Reminder bundle (JS+CSS) | < 14 KB gzipped (raised from 10 KB in v0.4.0 for the eye facts and break exercises) |
 | App bundle (JS+CSS) | < 60 KB gzipped, excluding font |

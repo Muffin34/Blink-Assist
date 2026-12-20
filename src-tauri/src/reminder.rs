@@ -27,7 +27,7 @@ use crate::status;
 const LABEL: &str = "reminder";
 /// The window: the 360 px card plus 8 px around it for its shadow (see reminder.css).
 const WIN_W: f64 = 376.0;
-const WIN_H: f64 = 312.0;
+const WIN_H: f64 = 296.0;
 /// 8 px here plus the 8 px shadow margin puts the card 16 px from the screen edges.
 const EDGE_GAP: f64 = 8.0;
 /// Pre-create the hidden window when the card is this close (one 5 s tick plus margin).

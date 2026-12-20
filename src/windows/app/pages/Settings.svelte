@@ -5,6 +5,7 @@
     exportCsv,
     installUpdate,
     LIMITS,
+    playTestSound,
     setStartWithWindows,
     type Appearance,
     type Retention,
@@ -19,7 +20,7 @@
   type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'sounds' | 'breathing';
 
   let errors = $state<Partial<Record<keyof Settings | 'general', string>>>({});
-  let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup', string>>>({});
+  let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup' | 'sound', string>>>({});
   let confirming = $state(false);
   let busy = $state(false);
 
@@ -48,6 +49,21 @@
   }
 
   const s = $derived(app.settings);
+
+  async function testSound() {
+    let played = false;
+    try {
+      played = await playTestSound();
+    } catch {
+      played = false;
+    }
+    note = {
+      ...note,
+      sound: played
+        ? 'Playing. Not hearing it? In Windows, right-click the speaker icon, open Volume mixer, and check Blink Assist and your output device.'
+        : "Windows couldn't play the sound. Check that speakers or headphones are connected and chosen as the output.",
+    };
+  }
 
   async function commit(key: keyof Settings, patch: Partial<Settings>) {
     const err = await save(patch);
@@ -299,6 +315,13 @@
           {#if errors.nightStart}<p class="error" id="night-err">{errors.nightStart}</p>{/if}
         {/if}
         {@render toggleRow(s.sounds, 'Sounds', () => toggle('sounds'), 'A soft cue when it is time to look away, and when to look back')}
+        <div class="sound-test">
+          <div class="actions">
+            <button type="button" class="btn" onclick={testSound}>Play test sound</button>
+            {#if !s.sounds}<span class="note">Sounds are off, so reminders stay silent.</span>{/if}
+          </div>
+          {#if note.sound}<p class="note" role="status">{note.sound}</p>{/if}
+        </div>
         <div class="row">
           <label for="voice">
             Voice
@@ -576,6 +599,13 @@
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+  .sound-test {
+    padding: 4px 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sound-test .actions {
+    margin-top: 0;
   }
   .note {
     margin: 6px 0 0;

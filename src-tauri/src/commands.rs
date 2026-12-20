@@ -433,6 +433,13 @@ pub async fn finish_welcome(app: AppHandle) {
     apply_settings(&app, settings, true);
 }
 
+/// Settings' "Play test sound": the card's sound, now, even with Sounds off. False when
+/// Windows could not play it.
+#[tauri::command]
+pub fn play_test_sound() -> bool {
+    crate::sounds::play(crate::sounds::Cue::Appear)
+}
+
 /// "Show me a reminder" on the Welcome window, and the dashboard's take-a-break button.
 #[tauri::command]
 pub async fn take_break_now(app: AppHandle) {

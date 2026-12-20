@@ -26,9 +26,10 @@ pub fn wav(cue: Cue) -> &'static [u8] {
     }
 }
 
-/// Plays a cue without waiting for it; a newer cue cuts off an older one.
+/// Plays a cue without waiting for it; a newer cue cuts off an older one. False when Windows
+/// could not play it (no working output device, say).
 #[cfg(windows)]
-pub fn play(cue: Cue) {
+pub fn play(cue: Cue) -> bool {
     use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     let bytes = wav(cue);
     // SAFETY: with SND_MEMORY the first argument points at a whole WAV image. It is part of
@@ -38,12 +39,14 @@ pub fn play(cue: Cue) {
             bytes.as_ptr().cast(),
             std::ptr::null_mut(),
             SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
-        );
+        ) != 0
     }
 }
 
 #[cfg(not(windows))]
-pub fn play(_cue: Cue) {}
+pub fn play(_cue: Cue) -> bool {
+    true
+}
 
 #[cfg(test)]
 mod tests {

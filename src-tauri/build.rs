@@ -17,6 +17,7 @@ fn main() {
             "delete_history",
             "finish_welcome",
             "take_break_now",
+            "play_test_sound",
             "check_for_update",
             "install_update",
             "get_progress",

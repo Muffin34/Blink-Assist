@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-window",
-  "description": "The dashboard: read today's totals, history, streaks and badges, change settings (Specs' outfit and voice included), export or delete history, save the Wrapped image, use its own title-bar buttons, and hear which page the tray asked for, and check for and install updates when you click. Nothing else.",
+  "description": "The dashboard: read today's totals, history, streaks and badges, change settings (Specs' outfit and voice included), export or delete history, save the Wrapped image, use its own title-bar buttons, and hear which page the tray asked for, check for and install updates when you click, and play a test sound. Nothing else.",
   "windows": [
     "app"
   ],
@@ -22,6 +22,7 @@
     "allow-export-csv",
     "allow-delete-history",
     "allow-take-break-now",
+    "allow-play-test-sound",
     "allow-check-for-update",
     "allow-install-update",
     "allow-get-progress",

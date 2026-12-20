@@ -104,6 +104,7 @@ pub fn run() {
             commands::delete_history,
             commands::finish_welcome,
             commands::take_break_now,
+            commands::play_test_sound,
             commands::get_progress,
             commands::get_wrapped,
             commands::save_image,

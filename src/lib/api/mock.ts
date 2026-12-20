@@ -130,6 +130,9 @@ export const mock = {
     apply({ ...settings, welcomed: true });
   },
   async takeBreakNow(): Promise<void> {},
+  async playTestSound(): Promise<boolean> {
+    return true;
+  },
   async getProgress(): Promise<Progress> {
     if (empty) return { streak: { current: 0, best: 0, bandaged: false }, badges: [], totalTaken: 0 };
     return {

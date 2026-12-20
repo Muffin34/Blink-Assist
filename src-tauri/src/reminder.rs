@@ -184,7 +184,7 @@ pub fn look_away_cue(since_shown: u64) -> bool {
 
 fn sound(app: &AppHandle, cue: Cue) {
     if app.state::<SettingsState>().get().sounds {
-        crate::sounds::play(cue);
+        let _ = crate::sounds::play(cue);
     }
 }
 

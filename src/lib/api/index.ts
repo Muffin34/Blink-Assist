@@ -89,6 +89,11 @@ export async function saveImage(png: Uint8Array): Promise<string | null> {
   return (await mock()).saveImage(png);
 }
 
+/** Settings' "Play test sound". False when Windows could not play it. */
+export async function playTestSound(): Promise<boolean> {
+  return isTauri() ? invoke('play_test_sound') : (await mock()).playTestSound();
+}
+
 export async function takeBreakNow(): Promise<void> {
   return isTauri() ? invoke('take_break_now') : (await mock()).takeBreakNow();
 }

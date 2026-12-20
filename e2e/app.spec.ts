@@ -76,6 +76,16 @@ test('switches flip and the Appearance choice drives Day and Night', async ({ pa
   await expect(page.getByLabel('Night ends')).toHaveValue('07:00');
 });
 
+test('Play test sound plays at once and says where to look if it is not heard', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  const play = page.getByRole('button', { name: 'Play test sound' });
+  await play.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Volume mixer' })).toBeVisible();
+  // With Sounds off the button still plays, and says reminders stay silent.
+  await page.getByRole('switch', { name: 'Sounds' }).click();
+  await expect(page.getByText('Sounds are off, so reminders stay silent.')).toBeVisible();
+});
+
 test('Match Windows follows the system setting', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(APP);

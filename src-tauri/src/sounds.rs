@@ -51,7 +51,7 @@ mod tests {
 
     /// Plain PCM WAVs that Windows plays as they are: mono, 16-bit, short and quiet.
     #[test]
-    fn every_cue_is_a_short_quiet_wav() {
+    fn every_cue_is_a_short_clear_wav() {
         for cue in [Cue::Appear, Cue::LookAway, Cue::LookBack, Cue::Dismiss] {
             let w = wav(cue);
             assert_eq!(&w[0..4], b"RIFF", "{cue:?}");
@@ -74,10 +74,10 @@ mod tests {
                 .map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs())
                 .max()
                 .unwrap();
-            // -16 dBFS is about 5,200: audible, never loud.
+            // -1 dBFS is about 29,200: clearly audible over other sound, never clipped.
             assert!(
-                peak > 2_000 && peak < 6_500,
-                "{cue:?}: audible but quiet ({peak})"
+                peak > 26_000 && peak < 32_000,
+                "{cue:?}: clearly audible, not clipped ({peak})"
             );
         }
     }

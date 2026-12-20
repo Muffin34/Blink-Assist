@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Turns the owner's sound effects (MP3) into the small, quiet WAV clips the app plays
+# Turns the owner's sound effects (MP3) into the small WAV clips the app plays
 # (src-tauri/sounds). Windows plays WAV from memory with no extra code, so the clips are
 # made mono, 32 kHz, 16-bit, with the leading silence cut, a short fade at the end and a
-# peak of -16 dBFS: a cue, not an alert. Needs ffmpeg. Usage:
+# peak of -1 dBFS, so each is easy to hear (the owner found -16 dBFS too quiet to notice).
+# Settings, Sounds turns them off. Needs ffmpeg. Usage:
 #   scripts/make_sounds.sh <folder with the MP3s>
 set -euo pipefail
 src=${1:?folder with the MP3s}
@@ -23,7 +24,7 @@ for cue in "${cues[@]}"; do
   fade="afade=t=out:st=$(awk "BEGIN{print $max-0.25}"):d=0.25"
   peak=$(ffmpeg -hide_banner -i "$file" -af "$trim,pan=mono|c0=0.5*c0+0.5*c1,volumedetect" -f null - 2>&1 |
     sed -n 's/.*max_volume: \(-\?[0-9.]*\) dB.*/\1/p')
-  gain=$(awk "BEGIN{print -16 - ($peak)}")
+  gain=$(awk "BEGIN{print -1 - ($peak)}")
   ffmpeg -hide_banner -loglevel error -y -i "$file" \
     -af "$trim,pan=mono|c0=0.5*c0+0.5*c1,$fade,volume=${gain}dB" \
     -ar 32000 -ac 1 -c:a pcm_s16le -map_metadata -1 -fflags +bitexact -flags:a +bitexact \

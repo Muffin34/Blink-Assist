@@ -7,7 +7,11 @@ import { isVoice } from '../../lib/voice';
  * pauses while you move the mouse or type over the page, like the real card does system-wide.
  */
 export function startMock(onState: (s: CardState) => void) {
-  const breakMs = 20_000;
+  const params = new URLSearchParams(location.search);
+  // ?standup tries the stand-up break, ?held=120 the card after a long fullscreen movie,
+  // and ?exercises=0 and ?facts=0 those settings turned off.
+  const standup = params.has('standup');
+  const breakMs = standup ? 120_000 : 20_000;
   let remaining = breakMs;
   let lastInput = -Infinity;
   let done: Outcome | null = null;
@@ -16,7 +20,6 @@ export function startMock(onState: (s: CardState) => void) {
   const theme = new URLSearchParams(location.search).get('theme');
   const night = theme === 'night' ? true : theme === 'day' ? false : null;
   // ?voice=calm and ?breathing stand in for those settings.
-  const params = new URLSearchParams(location.search);
   const v = params.get('voice');
   const voice = isVoice(v) ? v : 'bestie';
   const breathing = params.has('breathing');
@@ -34,6 +37,10 @@ export function startMock(onState: (s: CardState) => void) {
       voice,
       breathing,
       outfit: DEFAULT_OUTFIT,
+      kind: standup ? 'standup' : 'eyes',
+      heldMinutes: Number(params.get('held') ?? 0) || 0,
+      exercises: params.get('exercises') !== '0',
+      facts: params.get('facts') !== '0',
     });
 
   const onInput = () => (lastInput = performance.now());

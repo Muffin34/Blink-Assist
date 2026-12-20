@@ -32,10 +32,23 @@ impl QuietState {
     }
 }
 
+/// Signs of whether you are at the screen when you are not typing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Presence {
+    /// Something, a video, is keeping the screen awake: you are probably watching it.
+    pub watching: bool,
+    /// The PC is locked or the screen saver is on: you are away.
+    pub gone: bool,
+}
+
 pub trait Probe: Send + 'static {
     /// Milliseconds since the last keyboard or mouse input anywhere in the session.
     fn idle_ms(&self) -> u64;
     fn quiet_state(&self) -> QuietState;
+    /// Read every tick, so it must be cheap. Without a way to tell, neither.
+    fn presence(&self) -> Presence {
+        Presence::default()
+    }
 }
 
 /// Milliseconds between two `GetTickCount` readings. The counter wraps every 49.7 days.
@@ -102,6 +115,48 @@ impl Probe for SystemProbe {
         }
         QuietState::from_quns(state)
     }
+
+    fn presence(&self) -> Presence {
+        Presence {
+            watching: crate::watching::is_watching(),
+            gone: is_locked() || screen_saver_running(),
+        }
+    }
+}
+
+/// The lock screen (and the secure desktop) is not the desktop this session can open.
+#[cfg(windows)]
+fn is_locked() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop};
+    // DESKTOP_SWITCHDESKTOP: the least access that tells whether the input desktop is ours.
+    const DESKTOP_SWITCHDESKTOP: u32 = 0x0100;
+    // SAFETY: plain call; a non-null handle is closed right away.
+    unsafe {
+        let d = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if d.is_null() {
+            return true;
+        }
+        CloseDesktop(d);
+        false
+    }
+}
+
+#[cfg(windows)]
+fn screen_saver_running() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPI_GETSCREENSAVERRUNNING,
+    };
+    let mut on: i32 = 0;
+    // SAFETY: `on` is a valid BOOL out pointer for this query.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETSCREENSAVERRUNNING,
+            0,
+            (&mut on as *mut i32).cast(),
+            0,
+        )
+    };
+    ok != 0 && on != 0
 }
 
 /// Outside Windows (development builds on Linux): always active, never quiet.

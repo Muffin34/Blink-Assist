@@ -1,5 +1,6 @@
 import './reminder.css';
 import { newLook, render, themeFor, type CardState } from './card';
+import { takeCardNumber } from './rotation';
 import { blockBrowserMenu, isTauri } from '../../lib/env';
 
 blockBrowserMenu();
@@ -8,10 +9,20 @@ blockBrowserMenu();
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 let last: CardState | null = null;
 // The title, eye prompt and time of day are picked once: each break gets a fresh window.
-const look = newLook();
+// Each card moves the activity and eye-fact rotation on by one (kept on this PC only).
+const look = newLook(new Date(), Math.random, takeCardNumber(storage()));
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 if (!isTauri()) {
-  // Web mode: ?hour=22 and ?month=11 try the night and December looks.
+  // Web mode: ?hour=22 and ?month=11 try the night and December looks, ?card=1 a card number.
   const q = new URLSearchParams(location.search);
+  const n = Number(q.get('card') ?? NaN);
+  if (Number.isInteger(n) && n >= 0) look.number = n;
   const hour = Number(q.get('hour') ?? NaN);
   const month = Number(q.get('month') ?? NaN);
   if (Number.isInteger(hour) && hour >= 0 && hour < 24) look.hour = hour;

@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 
 const DIST = 'dist';
 const PAGES = {
-  'Reminder card': { html: 'src/windows/reminder/index.html', budgetKb: 10 },
+  'Reminder card': { html: 'src/windows/reminder/index.html', budgetKb: 14 },
   'App window': { html: 'src/windows/app/index.html', budgetKb: 60 },
 };
 

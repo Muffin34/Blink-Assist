@@ -45,8 +45,8 @@ ranges include the earlier M7 runs of the same code paths.
 | Memory after the card closes | under 15 MB within 5 s | **8.5 MB, 0.3 s** after it closed (0.2–0.5 s; twice in 6 runs WebView2's browser process took 10–12 s to exit, see below) |
 | Disk writes | < 1 per minute | **0** in the 2-minute idle and counting windows (a stretch's end is saved every 5 minutes; the one row saved when work starts after a long idle lands in the 15 s before the counting window) |
 | Installer | < 8 MB | **1.9 MB** |
-| Reminder bundle | < 10 KB gzipped | **4.9 KB** |
-| App bundle | < 60 KB gzipped | **35.5 KB** |
+| Reminder bundle | < 14 KB gzipped | **12.5 KB** (v0.4.0) |
+| App bundle | < 60 KB gzipped | **49.4 KB** (v0.4.0) |
 
 Idle switches vary from run to run on the shared CI machine (1.4 to 2.4 for the same code),
 so the 2.5 ceiling is close. The confirming run measured 2.0 idle and 5.2 counting, and showed 42 write operations while a break was saved, so the write counter does see the database. If it starts failing without a code change, the per-thread

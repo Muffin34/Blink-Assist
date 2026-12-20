@@ -76,7 +76,7 @@ impl Gate {
     fn pass(&mut self, u: Update, wall: u64) -> Vec<(Update, u64)> {
         use crate::scheduler::State;
         let kind = std::mem::discriminant(&u.state);
-        let active = u.idle_ms < crate::recorder::ACTIVE_MS;
+        let active = u.idle_ms < crate::recorder::ACTIVE_MS || u.watching;
         let urgent =
             u.event.is_some() || matches!(u.state, State::Held { .. } | State::Breaking { .. });
         let send = urgent
@@ -538,6 +538,8 @@ mod tests {
             config: Config::default(),
             now_ms: 0,
             idle_ms,
+            watching: false,
+            break_info: Default::default(),
         }
     }
 

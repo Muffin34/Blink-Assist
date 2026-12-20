@@ -15,6 +15,12 @@ pub struct Config {
     pub quiet_grace_ms: u64,
     pub missed_after_ms: u64,
     pub pause_on_input: bool,
+    /// A longer stand-up break once this much screen time has built up; `None` for never.
+    pub standup_every_ms: Option<u64>,
+    /// How long the stand-up break lasts.
+    pub standup_ms: u64,
+    /// Count time watching a video (no input, but the screen kept awake) as screen time.
+    pub count_watching: bool,
 }
 
 impl Default for Config {
@@ -28,6 +34,9 @@ impl Default for Config {
             quiet_grace_ms: 10 * SEC,
             missed_after_ms: 2 * MIN,
             pause_on_input: true,
+            standup_every_ms: None,
+            standup_ms: 2 * MIN,
+            count_watching: true,
         }
     }
 }
@@ -86,11 +95,23 @@ pub enum Event {
 }
 
 /// What one tick sees.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Sample {
     pub now_ms: u64,
     pub idle_ms: u64,
     pub quiet: bool,
+    /// No input, but something (a video) is keeping the screen awake: you are watching.
+    pub watching: bool,
+    /// The PC is locked or the screen saver is on: you are certainly away.
+    pub gone: bool,
+}
+
+/// The break on screen: a stand-up break or a plain one, and how long reminders were held
+/// (fullscreen, a game) before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BreakInfo {
+    pub standup: bool,
+    pub held_ms: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +123,12 @@ pub struct Scheduler {
     /// Whether the last tick saw input within the activity window. While you are away the
     /// count stands still, so there is nothing to wake early for.
     last_active: bool,
+    /// Screen time since the last stand-up break, or since you were last away.
+    since_standup_ms: u64,
+    /// When the current hold (a break due during fullscreen) began.
+    held_since: Option<u64>,
+    /// The break on screen, or the last one.
+    current: BreakInfo,
 }
 
 impl Scheduler {
@@ -112,7 +139,20 @@ impl Scheduler {
             active_ms: 0,
             last_tick: None,
             last_active: false,
+            since_standup_ms: 0,
+            held_since: None,
+            current: BreakInfo::default(),
         }
+    }
+
+    /// The break on screen (or the last one shown).
+    pub fn current_break(&self) -> BreakInfo {
+        self.current
+    }
+
+    /// Screen time since the last stand-up break.
+    pub fn since_standup_ms(&self) -> u64 {
+        self.since_standup_ms
     }
 
     pub fn state(&self) -> State {
@@ -185,10 +225,23 @@ impl Scheduler {
     pub fn tick(&mut self, s: Sample) -> Option<Event> {
         let dt = self.last_tick.map_or(0, |t| s.now_ms.saturating_sub(t));
         self.last_tick = Some(s.now_ms);
-        self.last_active = s.idle_ms < self.config.active_window_ms;
         let c = self.config;
-        // Sleep, hibernate or a stalled process: a gap this long means the user was away.
-        let away = s.idle_ms >= c.idle_reset_ms || dt >= c.idle_reset_ms;
+        // Watching a video counts as being here, as if you had just touched the mouse. Only
+        // the card's own countdown and the "missed" rule look at real input.
+        let idle = if s.watching && c.count_watching {
+            0
+        } else {
+            s.idle_ms
+        };
+        self.last_active = idle < c.active_window_ms;
+        // Locked, the screen saver, sleep, hibernate or a stalled process: you were away.
+        let away = s.gone || idle >= c.idle_reset_ms || dt >= c.idle_reset_ms;
+        let gain = if idle < c.active_window_ms {
+            // A late tick never counts more than the activity window.
+            dt.min(c.active_window_ms)
+        } else {
+            0
+        };
 
         match self.state {
             State::Paused { until } => {
@@ -198,7 +251,7 @@ impl Scheduler {
                 None
             }
             State::Idle => {
-                if s.idle_ms < c.active_window_ms && !away {
+                if idle < c.active_window_ms && !away {
                     self.state = State::Counting;
                 }
                 None
@@ -208,12 +261,10 @@ impl Scheduler {
                     self.reset_to_idle();
                     return None;
                 }
-                if s.idle_ms < c.active_window_ms {
-                    // A late tick never counts more than the activity window.
-                    self.active_ms += dt.min(c.active_window_ms);
-                }
+                self.active_ms += gain;
+                self.since_standup_ms += gain;
                 if self.active_ms >= c.interval_ms {
-                    return self.due(s.quiet);
+                    return self.due(s.quiet, s.now_ms);
                 }
                 None
             }
@@ -222,6 +273,8 @@ impl Scheduler {
                     self.reset_to_idle();
                     return None;
                 }
+                // Watching fullscreen is screen time too.
+                self.since_standup_ms += gain;
                 if s.quiet {
                     self.state = State::Held {
                         quiet_ended_at: None,
@@ -230,7 +283,7 @@ impl Scheduler {
                 }
                 let ended = quiet_ended_at.unwrap_or(s.now_ms);
                 if s.now_ms.saturating_sub(ended) >= c.quiet_grace_ms {
-                    return Some(self.show());
+                    return Some(self.show(s.now_ms));
                 }
                 self.state = State::Held {
                     quiet_ended_at: Some(ended),
@@ -243,7 +296,7 @@ impl Scheduler {
                     return None;
                 }
                 if s.now_ms >= until {
-                    return self.due(s.quiet);
+                    return self.due(s.quiet, s.now_ms);
                 }
                 None
             }
@@ -256,6 +309,7 @@ impl Scheduler {
                     self.state = State::Held {
                         quiet_ended_at: None,
                     };
+                    self.held_since = Some(s.now_ms);
                     return Some(Event::Hide(Outcome::Interrupted));
                 }
                 let paused = c.pause_on_input && s.idle_ms < COUNTDOWN_INPUT_MS;
@@ -303,10 +357,14 @@ impl Scheduler {
     }
 
     /// "Take a break now" from the app window. Ignored while paused or already breaking.
+    /// Always a plain break: you asked for one.
     pub fn take_break_now(&mut self) -> Option<Event> {
         match self.state {
             State::Paused { .. } | State::Breaking { .. } => None,
-            _ => Some(self.show()),
+            _ => {
+                self.held_since = None;
+                Some(self.begin(BreakInfo::default()))
+            }
         }
     }
 
@@ -324,20 +382,39 @@ impl Scheduler {
         }
     }
 
-    fn due(&mut self, quiet: bool) -> Option<Event> {
+    fn due(&mut self, quiet: bool, now_ms: u64) -> Option<Event> {
         if quiet {
             self.state = State::Held {
                 quiet_ended_at: None,
             };
+            self.held_since = Some(now_ms);
             None
         } else {
-            Some(self.show())
+            Some(self.show(now_ms))
         }
     }
 
-    fn show(&mut self) -> Event {
+    /// A break falls due: a stand-up one once enough screen time has built up.
+    fn show(&mut self, now_ms: u64) -> Event {
+        let standup = self
+            .config
+            .standup_every_ms
+            .is_some_and(|every| self.since_standup_ms >= every);
+        let held_ms = self
+            .held_since
+            .take()
+            .map_or(0, |since| now_ms.saturating_sub(since));
+        self.begin(BreakInfo { standup, held_ms })
+    }
+
+    fn begin(&mut self, info: BreakInfo) -> Event {
+        self.current = info;
         self.state = State::Breaking {
-            remaining_ms: self.config.break_ms,
+            remaining_ms: if info.standup {
+                self.config.standup_ms
+            } else {
+                self.config.break_ms
+            },
             input_run_ms: 0,
             paused: false,
         };
@@ -345,6 +422,11 @@ impl Scheduler {
     }
 
     fn finish(&mut self, outcome: Outcome) -> Event {
+        // A stand-up break done or turned down starts the two hours again; a missed one
+        // comes back next time.
+        if self.current.standup && matches!(outcome, Outcome::Taken | Outcome::Skipped) {
+            self.since_standup_ms = 0;
+        }
         self.state = State::Counting;
         self.active_ms = 0;
         Event::Hide(outcome)
@@ -353,6 +435,9 @@ impl Scheduler {
     fn reset_to_idle(&mut self) {
         self.state = State::Idle;
         self.active_ms = 0;
+        // Away for a while is a real rest: the stand-up clock starts again too.
+        self.since_standup_ms = 0;
+        self.held_since = None;
     }
 }
 
@@ -366,6 +451,8 @@ mod tests {
         now: u64,
         last_input: u64,
         quiet: bool,
+        watching: bool,
+        gone: bool,
         events: Vec<Event>,
     }
 
@@ -379,6 +466,8 @@ mod tests {
                 now: 0,
                 last_input: 0,
                 quiet: false,
+                watching: false,
+                gone: false,
                 events: Vec::new(),
             };
             sim.tick();
@@ -389,6 +478,8 @@ mod tests {
                 now_ms: self.now,
                 idle_ms: self.now - self.last_input,
                 quiet: self.quiet,
+                watching: self.watching,
+                gone: self.gone,
             });
             self.events.extend(e);
         }
@@ -417,6 +508,172 @@ mod tests {
         }
     }
 
+    fn standup_config() -> Config {
+        Config {
+            standup_every_ms: Some(120 * MIN),
+            ..Config::default()
+        }
+    }
+
+    /// Take the break on screen: hands off until it ends.
+    fn take(sim: &mut Sim) {
+        let ms = match sim.s.state() {
+            State::Breaking { remaining_ms, .. } => remaining_ms,
+            s => panic!("no card: {s:?}"),
+        };
+        // The first second after typing still holds the countdown.
+        sim.run(ms + 2 * SEC, 250, false);
+        assert!(
+            sim.events.contains(&Event::Hide(Outcome::Taken)),
+            "{:?}",
+            sim.events
+        );
+        sim.events.clear();
+    }
+
+    #[test]
+    fn a_standup_break_comes_after_two_hours_of_screen_time() {
+        let mut sim = Sim::with(standup_config());
+        for _ in 0..5 {
+            sim.reach_break();
+            assert!(!sim.s.current_break().standup);
+            take(&mut sim);
+        }
+        // The sixth break, two hours in, is the long one.
+        sim.reach_break();
+        assert!(sim.s.current_break().standup);
+        assert!(
+            matches!(sim.s.state(), State::Breaking { remaining_ms, .. } if remaining_ms == 2 * MIN)
+        );
+        take(&mut sim);
+        // Then the two hours start again.
+        sim.reach_break();
+        assert!(!sim.s.current_break().standup);
+    }
+
+    #[test]
+    fn standup_breaks_are_off_unless_asked_for() {
+        let mut sim = Sim::new();
+        for _ in 0..7 {
+            sim.reach_break();
+            assert!(!sim.s.current_break().standup);
+            take(&mut sim);
+        }
+    }
+
+    #[test]
+    fn a_skipped_standup_break_resets_but_a_snoozed_one_comes_back() {
+        let mut sim = Sim::with(Config {
+            standup_every_ms: Some(20 * MIN),
+            ..Config::default()
+        });
+        sim.reach_break();
+        assert!(sim.s.current_break().standup);
+        sim.events.extend(sim.s.snooze(sim.now));
+        sim.type_for(5 * MIN);
+        assert_eq!(sim.events.pop(), Some(Event::Show));
+        assert!(sim.s.current_break().standup, "a snooze keeps it");
+        sim.events.extend(sim.s.skip());
+        assert_eq!(sim.s.since_standup_ms(), 0);
+    }
+
+    #[test]
+    fn being_away_counts_as_the_standup_too() {
+        let mut sim = Sim::with(standup_config());
+        sim.type_for(90 * MIN);
+        sim.away_for(6 * MIN);
+        assert_eq!(sim.s.since_standup_ms(), 0);
+    }
+
+    #[test]
+    fn take_a_break_now_is_never_the_long_one() {
+        let mut sim = Sim::with(Config {
+            standup_every_ms: Some(MIN),
+            ..Config::default()
+        });
+        sim.type_for(10 * MIN);
+        sim.events.extend(sim.s.take_break_now());
+        assert!(!sim.s.current_break().standup);
+    }
+
+    #[test]
+    fn watching_a_video_counts_as_screen_time() {
+        let mut sim = Sim::new();
+        sim.type_for(MIN);
+        // A movie in a window: no input, but the screen is kept awake.
+        sim.watching = true;
+        sim.away_for(19 * MIN);
+        assert_eq!(sim.events, [Event::Show]);
+        // The card still counts down without input, so the break is taken.
+        sim.events.clear();
+        take(&mut sim);
+    }
+
+    #[test]
+    fn watching_can_be_turned_off() {
+        let mut sim = Sim::with(Config {
+            count_watching: false,
+            ..Config::default()
+        });
+        sim.type_for(MIN);
+        sim.watching = true;
+        sim.away_for(19 * MIN);
+        assert!(sim.events.is_empty());
+        assert_eq!(sim.s.state(), State::Idle);
+    }
+
+    #[test]
+    fn input_still_pauses_the_card_while_watching() {
+        let mut sim = Sim::new();
+        sim.watching = true;
+        sim.reach_break();
+        sim.type_for(10 * SEC);
+        assert!(matches!(
+            sim.s.state(),
+            State::Breaking { paused: true, .. }
+        ));
+    }
+
+    #[test]
+    fn a_fullscreen_movie_holds_the_break_and_says_how_long() {
+        let mut sim = Sim::new();
+        sim.type_for(19 * MIN);
+        sim.quiet = true;
+        sim.watching = true;
+        // Two hours of fullscreen video with no input: not "away", just held.
+        sim.away_for(2 * 60 * MIN);
+        assert!(sim.events.is_empty());
+        assert!(matches!(sim.s.state(), State::Held { .. }));
+        sim.quiet = false;
+        sim.watching = false;
+        sim.type_for(15 * SEC);
+        assert_eq!(sim.events, [Event::Show]);
+        let held = sim.s.current_break().held_ms;
+        assert!((119 * MIN..=121 * MIN).contains(&held), "{held}");
+        // A plain break afterwards says nothing about holding.
+        sim.events.clear();
+        take(&mut sim);
+        sim.reach_break();
+        assert_eq!(sim.s.current_break().held_ms, 0);
+    }
+
+    #[test]
+    fn locking_the_pc_counts_as_away_at_once() {
+        let mut sim = Sim::new();
+        sim.type_for(10 * MIN);
+        sim.gone = true;
+        sim.away_for(5 * SEC);
+        assert_eq!(sim.s.state(), State::Idle);
+        assert_eq!(sim.s.active_ms(), 0);
+        // Even with a video keeping the screen awake behind the lock screen.
+        sim.gone = false;
+        sim.type_for(10 * MIN);
+        sim.gone = true;
+        sim.watching = true;
+        sim.away_for(5 * SEC);
+        assert_eq!(sim.s.state(), State::Idle);
+    }
+
     #[test]
     fn starts_idle_and_counts_once_input_arrives() {
         let mut s = Scheduler::new(Config::default());
@@ -425,6 +682,7 @@ mod tests {
             now_ms: 0,
             idle_ms: 10 * SEC,
             quiet: false,
+            ..Sample::default()
         });
         assert_eq!(s.state(), State::Counting);
     }
@@ -436,6 +694,7 @@ mod tests {
             now_ms: 0,
             idle_ms: 2 * MIN,
             quiet: false,
+            ..Sample::default()
         });
         assert_eq!(s.state(), State::Idle);
     }
@@ -549,6 +808,7 @@ mod tests {
                 now_ms: now,
                 idle_ms: now - last_input,
                 quiet,
+                ..Sample::default()
             };
             if !s.needs_quiet(now, now - last_input) {
                 skipped += 1;

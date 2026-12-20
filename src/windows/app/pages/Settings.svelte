@@ -17,7 +17,15 @@
   import { shortcutFrom } from '../../../lib/shortcut';
 
   type NumKey = keyof typeof LIMITS;
-  type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'sounds' | 'breathing';
+  type BoolKey =
+    | 'pauseOnInput'
+    | 'respectFullscreen'
+    | 'sounds'
+    | 'breathing'
+    | 'exercises'
+    | 'facts'
+    | 'standup'
+    | 'watching';
 
   let errors = $state<Partial<Record<keyof Settings | 'general', string>>>({});
   let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup' | 'sound', string>>>({});
@@ -267,6 +275,10 @@
         {@render number('idleResetMin', 'Count me as away after', 'min', `Starts the ${s.intervalMin} minutes over`)}
         {@render number('snoozeMin', 'Snooze for', 'min')}
         {@render toggleRow(s.pauseOnInput, 'Pause the countdown on input', () => toggle('pauseOnInput'), 'Moving the mouse or typing holds the break')}
+        {@render toggleRow(s.exercises, 'Eye exercises', () => toggle('exercises'), 'Some breaks become blink-along, near and far, a figure 8 or palming')}
+        {@render toggleRow(s.facts, 'Eye facts', () => toggle('facts'), 'One short fact on each card, all of them before any repeats')}
+        {@render toggleRow(s.standup, 'Stand-up break', () => toggle('standup'), 'Every two hours of screen time, two minutes to stand, stretch and drink water')}
+        {@render toggleRow(s.watching, 'Count videos as screen time', () => toggle('watching'), 'Watching with no input still counts while a video keeps the screen on')}
 
         <h2>Quiet</h2>
         {@render toggleRow(s.respectFullscreen, 'Stay quiet in fullscreen apps', () => toggle('respectFullscreen'), 'Games, videos and slideshows')}

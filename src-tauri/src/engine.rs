@@ -12,7 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::activity::{self, Probe};
-use crate::scheduler::{Config, Event, Sample, Scheduler, State};
+use crate::scheduler::{BreakInfo, Config, Event, Sample, Scheduler, State};
 
 /// What the tray (and, from M4, the card) needs after each change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +24,10 @@ pub struct Update {
     pub now_ms: u64,
     /// Time since the last input, as of the latest tick.
     pub idle_ms: u64,
+    /// Watching a video at the latest tick (counts as screen time).
+    pub watching: bool,
+    /// The break on screen, or the last one.
+    pub break_info: BreakInfo,
 }
 
 type Sink = Box<dyn Fn(Update) + Send>;
@@ -33,6 +37,7 @@ struct Inner {
     respect_fullscreen: bool,
     on_update: Sink,
     last_idle_ms: u64,
+    last_watching: bool,
     /// Set by commands so the thread re-plans its sleep immediately.
     wake: bool,
 }
@@ -46,6 +51,8 @@ impl Inner {
             config: self.scheduler.config(),
             now_ms,
             idle_ms: self.last_idle_ms,
+            watching: self.last_watching,
+            break_info: self.scheduler.current_break(),
         }
     }
 
@@ -82,6 +89,7 @@ impl Engine {
                 respect_fullscreen: true,
                 on_update: Box::new(on_update),
                 last_idle_ms: u64::MAX,
+                last_watching: false,
                 wake: false,
             }),
             wake: Condvar::new(),
@@ -126,6 +134,7 @@ fn run(shared: &Shared, probe: &impl Probe) {
         // Read the OS outside the lock so commands never wait on a system call. The quiet
         // state is a call to Explorer, so it is read only when a break could need it.
         let idle_ms = probe.idle_ms();
+        let presence = probe.presence();
         let now_ms = activity::now_ms();
         let (needs_quiet, respect) = {
             let g = lock(&shared.inner);
@@ -144,10 +153,13 @@ fn run(shared: &Shared, probe: &impl Probe) {
             continue;
         }
         g.last_idle_ms = idle_ms;
+        g.last_watching = presence.watching && g.scheduler.config().count_watching;
         let event = g.scheduler.tick(Sample {
             now_ms,
             idle_ms,
             quiet,
+            watching: presence.watching,
+            gone: presence.gone,
         });
         g.emit(event, now_ms);
         let sleep = Duration::from_millis(g.scheduler.next_tick_ms(now_ms));

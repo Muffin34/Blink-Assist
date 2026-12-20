@@ -1,5 +1,9 @@
 import { DEFAULT_OUTFIT, isNightcapHour, specsSvg, type Mood, type Outfit } from '../../lib/specs';
 import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, type Voice } from '../../lib/voice';
+import { factAt } from '../../lib/facts';
+import { activityAt, type Activity } from './rotation';
+
+export type { Activity };
 
 /** What the card shows. Matches `CardState` in src-tauri/src/reminder.rs. */
 export type Outcome = 'taken' | 'snoozed' | 'skipped';
@@ -21,6 +25,122 @@ export interface CardState {
   breathing: boolean;
   /** What Specs wears. */
   outfit: Outfit;
+  /** A plain eye break, or the longer stand-up break (every 2 hours, when it is on). */
+  kind: 'eyes' | 'standup';
+  /** How long reminders were held while you watched something fullscreen; 0 if not. */
+  heldMinutes: number;
+  /** Mix eye exercises into the breaks. */
+  exercises: boolean;
+  /** Show an eye fact on each card. */
+  facts: boolean;
+}
+
+/** A hold this long earns a "that was a long one" card. Matches reminder.rs. */
+export const LONG_HOLD_MINUTES = 30;
+/** One slow blink in the blink-along (matches specs.css). */
+export const BLINK_MS = 2000;
+/** Each half of "near, then far". */
+export const NEAR_FAR_MS = 5000;
+
+/** "2 hours", "1 hour 15 minutes", "45 minutes". */
+export function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  const hs = h ? `${h} hour${h === 1 ? '' : 's'}` : '';
+  const ms = m ? `${m} minute${m === 1 ? '' : 's'}` : '';
+  return [hs, ms].filter(Boolean).join(' ') || '0 minutes';
+}
+
+/** The words and Specs' pose for one moment of a running card. */
+export interface Lines {
+  title: string;
+  prompt: string;
+  status: string;
+  mood: Mood;
+  /** Show the slow breathing ring. */
+  breathing: boolean;
+}
+
+/**
+ * What a running card says. `elapsedMs` is how much of the countdown has passed (it stands
+ * still while paused), `shownMs` how long the card has been up, and `breathMs` how long the
+ * breathing ring has been going, or null.
+ */
+export function linesFor(
+  s: Pick<CardState, 'breakMs' | 'remainingMs' | 'paused' | 'voice' | 'breathing' | 'kind' | 'heldMinutes'>,
+  activity: Activity,
+  look: Pick<CardLook, 'r1' | 'r2'>,
+  shownMs: number,
+  breathMs: number | null,
+): Lines {
+  const voice = s.voice ?? 'calm';
+  const elapsed = Math.max(0, s.breakMs - s.remainingMs);
+  const hello = shownMs < HELLO_MS;
+  const keep = s.paused ? pausedText(voice) : null;
+  if (s.kind === 'standup') {
+    return {
+      title: 'Stand-up break',
+      prompt: 'Stand up, stretch, walk around. Refill your water while you\u2019re up.',
+      status: keep ?? 'Move a little',
+      mood: s.paused ? 'peek' : 'stretch',
+      breathing: false,
+    };
+  }
+  const away: Mood = s.paused ? 'peek' : hello ? 'hello' : 'away';
+  // After a long fullscreen hold, the plain look-away with a word about it.
+  if (s.heldMinutes >= LONG_HOLD_MINUTES) activity = 'look';
+  switch (activity) {
+    case 'blink': {
+      const n = Math.max(3, Math.min(10, Math.floor(s.breakMs / BLINK_MS)));
+      const k = Math.min(n, Math.floor(elapsed / BLINK_MS) + 1);
+      return {
+        title: 'Blink with Specs',
+        prompt: 'Look far away. Each time Specs blinks, close your eyes slowly.',
+        status: keep ?? `Blink ${k} of ${n}`,
+        mood: s.paused ? 'peek' : 'blink',
+        breathing: false,
+      };
+    }
+    case 'nearfar':
+      return {
+        title: 'Near, then far',
+        prompt: 'Focus on your thumb up close, then on something far. Switch when I say.',
+        status: keep ?? (Math.floor(elapsed / NEAR_FAR_MS) % 2 === 0 ? 'Look at your thumb' : 'Now far away'),
+        mood: away,
+        breathing: false,
+      };
+    case 'eight':
+      return {
+        title: 'Draw an 8 with your eyes',
+        prompt: 'Trace a big sideways 8 on a far wall with your eyes. Keep your head still.',
+        status: keep ?? (elapsed < s.breakMs / 2 ? 'Trace it slowly' : 'Now the other way'),
+        mood: away,
+        breathing: false,
+      };
+    case 'palm':
+      return {
+        title: 'Palming',
+        prompt: 'Rub your palms warm and cup them over closed eyes. I\u2019ll chime when done.',
+        status: keep ?? 'Eyes closed, breathe',
+        mood: s.paused ? 'peek' : 'palm',
+        breathing: false,
+      };
+    case 'look': {
+      const long = s.heldMinutes >= LONG_HOLD_MINUTES;
+      const breathing = s.breathing && !s.paused;
+      let status = keep ?? keepText(voice);
+      if (breathing && breathMs !== null) status = Math.floor(breathMs / BREATH_MS) % 2 === 0 ? 'Breathe in' : 'Breathe out';
+      return {
+        title: long ? 'That was a long one' : cardTitle(voice, look.r1),
+        prompt: long
+          ? `You watched for ${duration(s.heldMinutes)}. Look far away and blink slowly.`
+          : `${eyePrompt(look.r2)} Blink slowly a few times.`,
+        status,
+        mood: away,
+        breathing,
+      };
+    }
+  }
 }
 
 export function themeFor(night: boolean | null, systemDark: boolean): 'day' | 'night' {
@@ -35,6 +155,12 @@ export function pillText(outcome: Outcome, nextMinutes: number, voice: Voice = '
 /** Whole seconds left, rounded up so the card never shows 0s while still running. */
 export function secondsLeft(remainingMs: number): number {
   return Math.max(0, Math.ceil(remainingMs / 1000));
+}
+
+/** The countdown as shown: "20s", or "1:45" from a minute up (the stand-up break). */
+export function timeLeft(remainingMs: number): string {
+  const s = secondsLeft(remainingMs);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export function progress(s: Pick<CardState, 'remainingMs' | 'breakMs'>): number {
@@ -77,10 +203,12 @@ export interface CardLook {
   shownAt: number | null;
   /** When the breathing ring last started (it restarts after a pause), so the words match it. */
   breathFrom: number | null;
+  /** This card's place in the rotation of activities and eye facts. */
+  number: number;
 }
 
-export function newLook(now: Date = new Date(), rand: () => number = Math.random): CardLook {
-  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null };
+export function newLook(now: Date = new Date(), rand: () => number = Math.random, number = 0): CardLook {
+  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null, number };
 }
 
 // The last Specs drawn, so the drawing (and its animations) is only replaced when it changes.
@@ -113,20 +241,33 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   card.hidden = false;
   pill.hidden = true;
   card.classList.toggle('paused', s.paused);
-  const breathing = s.breathing && !s.paused;
+  const held = s.heldMinutes ?? 0;
+  const activity = s.kind === 'standup' || held >= LONG_HOLD_MINUTES ? 'look' : activityAt(look.number, s.exercises ?? true);
   // The ring's animation starts over whenever the class is added, so the count does too.
-  if (!breathing) look.breathFrom = null;
+  const wantsRing = activity === 'look' && s.kind !== 'standup' && s.breathing && !s.paused;
+  if (!wantsRing) look.breathFrom = null;
   else if (look.breathFrom === null) look.breathFrom = now;
-  card.classList.toggle('breathing', breathing);
+  const lines = linesFor(
+    { ...s, voice, kind: s.kind ?? 'eyes', heldMinutes: s.heldMinutes ?? 0 },
+    activity,
+    look,
+    shownMs,
+    look.breathFrom === null ? null : now - look.breathFrom,
+  );
+  card.classList.toggle('breathing', lines.breathing);
+  card.dataset.activity = s.kind === 'standup' ? 'standup' : activity;
+  // The 8 runs back the other way for the second half.
+  card.classList.toggle('reverse', activity === 'eight' && s.breakMs - s.remainingMs >= s.breakMs / 2);
   card.dataset.tod = timeOfDay(look.hour);
   card.classList.toggle('snow', look.month === 11);
-  drawSpecs(doc.getElementById('mascot')!, moodFor(s, shownMs), outfit, nightcap, 56);
-  doc.getElementById('title')!.textContent = cardTitle(voice, look.r1);
-  doc.getElementById('prompt')!.textContent = `${eyePrompt(look.r2)} Blink slowly a few times.`;
+  drawSpecs(doc.getElementById('mascot')!, lines.mood, outfit, nightcap, 56);
+  doc.getElementById('title')!.textContent = lines.title;
+  doc.getElementById('prompt')!.textContent = lines.prompt;
+  const fact = doc.getElementById('fact')!;
+  fact.hidden = !(s.facts ?? true);
+  doc.getElementById('fact-text')!.textContent = factAt(look.number);
   doc.documentElement.style.setProperty('--progress', `${(progress(s) * 100).toFixed(1)}%`);
   doc.getElementById('snooze')!.textContent = `Snooze ${s.snoozeMinutes} min`;
-  doc.getElementById('left')!.textContent = `${secondsLeft(s.remainingMs)}s`;
-  let status = s.paused ? pausedText(voice) : keepText(voice);
-  if (breathing && look.breathFrom !== null) status = Math.floor((now - look.breathFrom) / BREATH_MS) % 2 === 0 ? 'Breathe in' : 'Breathe out';
-  doc.getElementById('status')!.textContent = status;
+  doc.getElementById('left')!.textContent = timeLeft(s.remainingMs);
+  doc.getElementById('status')!.textContent = lines.status;
 }

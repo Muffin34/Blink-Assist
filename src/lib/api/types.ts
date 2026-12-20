@@ -85,6 +85,14 @@ export interface Settings {
   outfit: Outfit;
   /** Global shortcut for "Take a break now", like "Ctrl+Alt+Shift+B"; empty for none. */
   shortcut: string;
+  /** Mix small eye exercises (blink-along, near and far, a figure 8, palming) into breaks. */
+  exercises: boolean;
+  /** One short eye fact on each card. */
+  facts: boolean;
+  /** A two-minute stand-up break after every two hours of screen time. */
+  standup: boolean;
+  /** Count watching videos (no input, the screen kept awake) as screen time. */
+  watching: boolean;
 }
 
 export interface SettingsView {
@@ -125,4 +133,8 @@ export const DEFAULT_SETTINGS: Settings = {
   breathing: false,
   outfit: { frame: 'classic', beanie: false, scarf: false, shades: false, plant: false, cap: 'navy' },
   shortcut: 'Ctrl+Alt+Shift+B',
+  exercises: true,
+  facts: true,
+  standup: false,
+  watching: true,
 };

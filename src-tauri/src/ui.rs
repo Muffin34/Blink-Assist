@@ -111,6 +111,8 @@ mod tests {
             config: Config::default(),
             now_ms,
             idle_ms: 0,
+            watching: false,
+            break_info: Default::default(),
         }
     }
 

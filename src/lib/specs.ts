@@ -7,7 +7,7 @@
  * security policy blocks inline styles. Animation comes from classes styled in specs.css.
  */
 
-export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud';
+export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud' | 'blink' | 'palm' | 'stretch';
 
 export type FrameColor = 'classic' | 'coral' | 'mint' | 'gold';
 export type CapColor = 'navy' | 'plum' | 'sunset';
@@ -74,6 +74,8 @@ interface Pose {
   armR: number;
   party?: boolean;
   zzz?: boolean;
+  /** Hands drawn over the glasses (palming), so they go on top of the lenses. */
+  cover?: boolean;
 }
 
 const POSES: Record<Mood, Pose> = {
@@ -84,6 +86,12 @@ const POSES: Record<Mood, Pose> = {
   skip: { eye: 'teary', dx: -2, dy: 1, mouth: 'wobble', armL: -18, armR: 18 },
   snooze: { eye: 'sleep', dx: 0, dy: 0, mouth: 'w', armL: 12, armR: -12, zzz: true },
   proud: { eye: 'happy', dx: 0, dy: 0, mouth: 'smile', armL: 30, armR: -30 },
+  // Looks straight at you, blinking slowly (the blink-along).
+  blink: { eye: 'open', dx: 0, dy: 0, mouth: 'smile', armL: 18, armR: -18 },
+  // Eyes shut, warm hands cupped over the glasses.
+  palm: { eye: 'sleep', dx: 0, dy: 0, mouth: 'smile', armL: 0, armR: 0, cover: true },
+  // Both arms up: the stand-up break.
+  stretch: { eye: 'happy', dx: 0, dy: 0, mouth: 'open', armL: 165, armR: -165 },
 };
 
 const LENS_L = 44;
@@ -186,7 +194,7 @@ export function specsSvg(opts: SpecsOptions): string {
     );
   }
   // Arms after the body so they read as arms, not ears.
-  parts.push(arm('sp-arm-l', p.armL, 28), arm('sp-arm-r', p.armR, 92));
+  if (!p.cover) parts.push(arm('sp-arm-l', p.armL, 28), arm('sp-arm-r', p.armR, 92));
   parts.push(
     `<ellipse cx="32" cy="80" rx="6" ry="3.5" fill="${BLUSH}"/>`,
     `<ellipse cx="88" cy="80" rx="6" ry="3.5" fill="${BLUSH}"/>`,
@@ -205,6 +213,12 @@ export function specsSvg(opts: SpecsOptions): string {
       `<ellipse cx="${LENS_L - 4}" cy="${LENS_Y - 5}" rx="3.2" ry="1.6" fill="#fff" opacity="0.7"/>`,
       `<ellipse cx="${LENS_R - 4}" cy="${LENS_Y - 5}" rx="3.2" ry="1.6" fill="#fff" opacity="0.7"/>`,
     );
+  }
+  if (p.cover) {
+    // Cupped hands over both lenses, reaching up from the sides.
+    const hand = (cx: number, tilt: number) =>
+      `<ellipse cx="${cx}" cy="${LENS_Y + 3}" rx="12.5" ry="10.5" transform="rotate(${tilt} ${cx} ${LENS_Y + 3})" fill="${BODY}" stroke="${LINE}" stroke-width="2.5"/>`;
+    parts.push(`<g class="sp-hands">${hand(LENS_L - 1, -18)}${hand(LENS_R + 1, 18)}</g>`);
   }
   if (o.frame === 'gold') {
     parts.push(`<circle cx="${LENS_R + 8}" cy="${LENS_Y - 9}" r="1.6" fill="#fff6c8"/>`);

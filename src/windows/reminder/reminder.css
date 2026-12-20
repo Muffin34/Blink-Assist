@@ -25,6 +25,17 @@ body { font-family: 'Geist', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sa
 .card.breathing .ring { opacity: 0.35; animation: breathe 8s ease-in-out infinite; }
 h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
 p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.fact { margin: 8px 18px 0; font-size: 12px; line-height: 1.4; }
+.fact[hidden] { display: none; }
+.fact-label { font-weight: 600; color: var(--accent); }
+/* The figure-8 guide: a faint 8 in the sky with a dot running along it. */
+.eight, .eight-dot { display: none; }
+.card[data-activity='eight'] .eight { display: inline; fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0.35; }
+.card[data-activity='eight'] .eight-dot { display: block; position: absolute; left: 0; top: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+  background: var(--accent); offset-path: path('M180 15 C196 1 228 1 228 15 C228 29 196 29 180 15 C164 1 132 1 132 15 C132 29 164 29 180 15Z');
+  offset-rotate: 0deg; animation: eight 5s linear infinite; }
+.card.reverse .eight-dot { animation-direction: reverse; }
+.card.paused .eight-dot { animation-play-state: paused; }
 .horizon { position: relative; height: 84px; margin-top: 10px; }
 .horizon svg { position: absolute; inset: 0; }
 .track { position: absolute; left: 22px; right: 22px; top: 30px; height: 3px; border-radius: 2px; background: var(--track); }
@@ -63,12 +74,13 @@ p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
   border: 1px solid var(--edge); background: transparent; color: var(--ink); }
 .btn.quiet { border-color: transparent; color: var(--muted); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes eight { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 @keyframes breathe { 0%, 100% { transform: scale(0.82); } 50% { transform: scale(1.08); } }
 @keyframes snow { from { transform: translateY(-4px); } to { transform: translateY(88px); } }
 @keyframes sparkle { 0% { opacity: 0; transform: scale(0.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25); } }
 @keyframes in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .card, .pill, .snowflakes circle, .sparkle { animation: none; }
+  .card, .pill, .snowflakes circle, .sparkle, .eight-dot { animation: none; }
   .card.breathing .ring { animation: none; transform: none; }
   .fill, .sun { transition: none; }
   /* Snow stays as a few still flakes. */

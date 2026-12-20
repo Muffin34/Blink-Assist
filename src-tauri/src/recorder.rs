@@ -94,7 +94,9 @@ impl Recorder {
         self.last = Some((u.state, wall));
 
         self.track_break(u, prev_state, dt, wall, &mut out);
-        self.track_activity(u.idle_ms, wall, &mut out);
+        // Watching a video counts as screen time, like input does.
+        let idle = if u.watching { 0 } else { u.idle_ms };
+        self.track_activity(idle, wall, &mut out);
         out
     }
 
@@ -235,6 +237,8 @@ mod tests {
                 config: Config::default(),
                 now_ms: 0,
                 idle_ms,
+                watching: false,
+                break_info: Default::default(),
             };
             self.out.extend(self.r.on_update(&u, self.wall));
         }

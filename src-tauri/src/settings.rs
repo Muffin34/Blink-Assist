@@ -108,7 +108,19 @@ pub struct Settings {
     pub outfit: Outfit,
     /// The global shortcut for "Take a break now", like "Ctrl+Alt+Shift+B"; empty for none.
     pub shortcut: String,
+    /// Mix small eye exercises (blink-along, near and far, a figure 8, palming) into breaks.
+    pub exercises: bool,
+    /// One short eye fact on each card.
+    pub facts: bool,
+    /// A longer stand-up break after every two hours of screen time.
+    pub standup: bool,
+    /// Count watching videos (no input, the screen kept awake) as screen time.
+    pub watching: bool,
 }
+
+/// Screen time between stand-up breaks, and how long one lasts.
+pub const STANDUP_EVERY_MIN: u64 = 120;
+pub const STANDUP_MIN: u64 = 2;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -129,6 +141,10 @@ impl Default for Settings {
             breathing: false,
             outfit: Outfit::default(),
             shortcut: DEFAULT_SHORTCUT.into(),
+            exercises: true,
+            facts: true,
+            standup: false,
+            watching: true,
         }
     }
 }
@@ -236,6 +252,9 @@ impl Settings {
             idle_reset_ms: u64::from(self.idle_reset_min) * MIN,
             snooze_ms: u64::from(self.snooze_min) * MIN,
             pause_on_input: self.pause_on_input,
+            standup_every_ms: self.standup.then_some(STANDUP_EVERY_MIN * MIN),
+            standup_ms: STANDUP_MIN * MIN,
+            count_watching: self.watching,
             ..base
         }
     }
@@ -294,6 +313,10 @@ impl Settings {
                 .and_then(|x| x.as_str().map(str::to_owned))
                 .filter(|t| is_shortcut(t))
                 .unwrap_or(d.shortcut),
+            exercises: flag("exercises", d.exercises),
+            facts: flag("facts", d.facts),
+            standup: flag("standup", d.standup),
+            watching: flag("watching", d.watching),
         }
     }
 }

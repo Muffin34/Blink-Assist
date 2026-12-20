@@ -27,7 +27,7 @@ use crate::status;
 const LABEL: &str = "reminder";
 /// The window: the 360 px card plus 8 px around it for its shadow (see reminder.css).
 const WIN_W: f64 = 376.0;
-const WIN_H: f64 = 272.0;
+const WIN_H: f64 = 312.0;
 /// 8 px here plus the 8 px shadow margin puts the card 16 px from the screen edges.
 const EDGE_GAP: f64 = 8.0;
 /// Pre-create the hidden window when the card is this close (one 5 s tick plus margin).
@@ -70,6 +70,22 @@ pub struct CardState {
     pub breathing: bool,
     /// What Specs wears.
     pub outfit: Outfit,
+    /// A plain eye break, or the longer stand-up break.
+    pub kind: BreakKind,
+    /// How long reminders were held (fullscreen, a game) before this card; 0 if not.
+    pub held_minutes: u64,
+    /// Mix eye exercises into the breaks.
+    pub exercises: bool,
+    /// Show an eye fact on the card.
+    pub facts: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BreakKind {
+    #[default]
+    Eyes,
+    Standup,
 }
 
 /// The running card, if a break is on.
@@ -82,7 +98,11 @@ pub fn running(u: &Update) -> Option<CardState> {
         } => Some(CardState {
             phase: Phase::Run,
             remaining_ms,
-            break_ms: u.config.break_ms,
+            break_ms: if u.break_info.standup {
+                u.config.standup_ms
+            } else {
+                u.config.break_ms
+            },
             paused,
             outcome: None,
             next_minutes: u.config.interval_ms.div_ceil(MIN),
@@ -91,6 +111,14 @@ pub fn running(u: &Update) -> Option<CardState> {
             voice: Voice::default(),
             breathing: false,
             outfit: Outfit::default(),
+            kind: if u.break_info.standup {
+                BreakKind::Standup
+            } else {
+                BreakKind::Eyes
+            },
+            held_minutes: u.break_info.held_ms / MIN,
+            exercises: true,
+            facts: true,
         }),
         _ => None,
     }
@@ -117,6 +145,10 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         voice: Voice::default(),
         breathing: false,
         outfit: Outfit::default(),
+        kind: BreakKind::Eyes,
+        held_minutes: 0,
+        exercises: true,
+        facts: true,
     })
 }
 
@@ -273,6 +305,8 @@ fn with_look(app: &AppHandle, s: CardState) -> CardState {
         voice: settings.voice,
         breathing: settings.breathing,
         outfit: settings.outfit,
+        exercises: settings.exercises,
+        facts: settings.facts,
         ..s
     }
 }
@@ -444,6 +478,8 @@ mod tests {
             config: Config::default(),
             now_ms,
             idle_ms: 0,
+            watching: false,
+            break_info: Default::default(),
         }
     }
 
@@ -540,6 +576,10 @@ mod tests {
             [
                 "breakMs",
                 "breathing",
+                "exercises",
+                "facts",
+                "heldMinutes",
+                "kind",
                 "nextMinutes",
                 "night",
                 "outcome",
@@ -548,7 +588,7 @@ mod tests {
                 "phase",
                 "remainingMs",
                 "snoozeMinutes",
-                "voice"
+                "voice",
             ]
         );
         assert_eq!(json["phase"], "done");

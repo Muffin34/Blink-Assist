@@ -69,6 +69,7 @@ mod tray;
 mod tray_icon;
 mod ui;
 mod updates;
+mod watching;
 
 use tauri::Manager;
 

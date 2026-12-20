@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Blink Assist: Specs reminds you to look away</title>
+  <meta name="description" content="A tiny Windows tray app for the 20-20-20 rule. No webcam, no login, nothing leaves your PC. Free and open source.">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./main.ts"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><span class="brand-specs" data-specs="hello" data-size="28"></span>Blink Assist</a>
+    <a class="top-link" href="https://github.com/muffin34/blink-assist">Source on GitHub</a>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-h">
+      <div class="hero-text">
+        <h1 id="hero-h">Your eyes need a break. Specs will remind you.</h1>
+        <p class="lede">Every 20 minutes of screen time, a small card slides into the corner and Specs looks away with you for 20 seconds. Then it gets out of your way.</p>
+        <div class="cta">
+          <a class="btn primary" id="download" href="https://github.com/muffin34/blink-assist/releases/latest">Download for Windows</a>
+          <a class="btn" href="./try/">Try it in your browser</a>
+        </div>
+        <p class="fine">Free. Windows 10 and 11. About 4 MB. No account.</p>
+      </div>
+      <figure class="screen-wrap">
+      <div class="screen">
+        <div class="screen-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="screen-doc" aria-hidden="true"><i></i><i></i><i class="short"></i><i></i><i class="short"></i></div>
+        <iframe class="card-frame" title="The reminder card, live: move your mouse over it and Specs waits" src="./try/src/windows/reminder/index.html?voice=bestie" loading="eager"></iframe>
+      </div>
+      <figcaption class="screen-hint">The real card, running live. Hover over it and the countdown waits, like it does while you type.</figcaption>
+      </figure>
+    </section>
+
+    <section class="rule" aria-labelledby="rule-h">
+      <h2 id="rule-h">The 20-20-20 rule, without thinking about it</h2>
+      <ol class="steps">
+        <li><b>20</b><span class="unit">minutes</span><span>of real screen time. Time away from the keyboard doesn't count, and a long pause starts the clock over.</span></li>
+        <li><b>20</b><span class="unit">feet</span><span>away, about six metres. Specs suggests something to find across the room.</span></li>
+        <li><b>20</b><span class="unit">seconds</span><span>of looking, and blinking slowly. If you keep typing, the countdown waits for you.</span></li>
+      </ol>
+      <p class="quiet-note">Playing a game, watching a film or presenting in fullscreen? Reminders wait until you're done.</p>
+    </section>
+
+    <section class="grow" aria-labelledby="grow-h">
+      <div class="grow-text">
+        <h2 id="grow-h">Specs grows with you</h2>
+        <p>Keep a streak of good days, with one free miss every week. Streaks unlock new looks for Specs, and 14 badges wait for the night owls, early birds and comeback kids.</p>
+      </div>
+      <ul class="wardrobe">
+        <li><span data-specs="proud" data-size="120"></span><b>Day one</b><span>Classic frames</span></li>
+        <li><span data-specs="proud" data-size="120" data-outfit="coral,beanie"></span><b>7-day streak</b><span>Beanie</span></li>
+        <li><span data-specs="proud" data-size="120" data-outfit="mint,beanie,scarf"></span><b>14-day streak</b><span>Scarf</span></li>
+        <li><span data-specs="proud" data-size="120" data-outfit="mint,scarf,plant,stage3"></span><b>30-day streak</b><span>A plant that grows</span></li>
+        <li><span data-specs="proud" data-size="120" data-outfit="gold,shades"></span><b>100-day streak</b><span>Gold frames</span></li>
+      </ul>
+    </section>
+
+    <section class="voices" aria-labelledby="voices-h">
+      <h2 id="voices-h">Pick how it talks to you</h2>
+      <div class="voice-list">
+        <figure><figcaption>Calm</figcaption><blockquote>Time to rest your eyes.</blockquote></figure>
+        <figure><figcaption>Bestie</figcaption><blockquote>Eyes off the screen, bestie.</blockquote></figure>
+        <figure><figcaption>Unhinged</figcaption><blockquote>Screen jail break. Go go go.</blockquote></figure>
+      </div>
+      <p>Plus a breathing guide if you want one, a shortcut to take a break any time (Ctrl+Alt+Shift+B), and a weekly Wrapped picture of your breaks to share.</p>
+    </section>
+
+    <section class="private" aria-labelledby="private-h">
+      <h2 id="private-h">It never looks at you</h2>
+      <ul>
+        <li><b>No webcam.</b> It knows you're there from when you last moved the mouse or pressed a key. Never which keys.</li>
+        <li><b>Nothing leaves your PC.</b> Your history lives in one file on your computer. The app only goes online when you click Check for updates.</li>
+        <li><b>No login, no ads, no tracking.</b> This page has no analytics either.</li>
+        <li><b>Open source.</b> Every line is on GitHub, and every update is signed.</li>
+      </ul>
+    </section>
+
+    <section class="get" aria-labelledby="get-h">
+      <span data-specs="hello" data-size="96"></span>
+      <h2 id="get-h">Give your eyes a friend</h2>
+      <a class="btn primary" href="https://github.com/muffin34/blink-assist/releases/latest">Download for Windows</a>
+      <p class="fine">Windows may show a SmartScreen warning because the installer isn't code-signed yet. Choose More info, then Run anyway. It installs for your user only, with no admin rights.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Blink Assist <span id="version"></span>. Made for tired eyes. Not medical advice: if your eyes hurt, see an optometrist.</p>
+  </footer>
+</body>
+</html>

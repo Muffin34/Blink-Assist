@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "tauri": "tauri",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:site": "vite build --config vite.site.config.ts && vite build --mode demo --base ./ --outDir dist-site/try"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

@@ -8,3 +8,4 @@ dist-demo
 test-results
 playwright-report
 __pycache__/
+dist-site

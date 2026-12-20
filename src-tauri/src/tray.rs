@@ -10,7 +10,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::app_window::{self, Page};
-use crate::engine::{Engine, Update};
+use crate::engine::Engine;
 use crate::scheduler::{State, MIN};
 use crate::status::{self, TrayView};
 use crate::tray_icon::{self, Icon};
@@ -26,6 +26,8 @@ pub struct TrayState {
 struct Shown {
     view: TrayView,
     dark: bool,
+    /// When the taskbar colour was last read: it's re-read at most once a minute.
+    dark_read_ms: u64,
     status_item: MenuItem<Wry>,
     autostart_item: CheckMenuItem<Wry>,
     today: String,
@@ -60,6 +62,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     *app.state::<TrayState>().shown.lock().unwrap() = Some(Shown {
         view: first,
         dark,
+        dark_read_ms: 0,
         status_item,
         autostart_item,
         today,
@@ -68,17 +71,23 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Applies one engine update. Runs on the UI thread.
-pub fn apply(app: &AppHandle, u: Update) {
+/// Applies the tray view of one engine update. Runs on the UI thread, up to four times a
+/// second while a card is up, so the taskbar colour (a registry read) is checked once a
+/// minute at most.
+pub fn apply(app: &AppHandle, view: TrayView, now_ms: u64) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    let view = status::view(u.state, u.active_ms, u.config.interval_ms, u.now_ms);
-    let dark = !tray_icon::taskbar_is_light();
     let state = app.state::<TrayState>();
     let mut guard = state.shown.lock().unwrap_or_else(|e| e.into_inner());
     let Some(shown) = guard.as_mut() else {
         return;
+    };
+    let dark = if now_ms.saturating_sub(shown.dark_read_ms) >= MIN || now_ms < shown.dark_read_ms {
+        shown.dark_read_ms = now_ms;
+        !tray_icon::taskbar_is_light()
+    } else {
+        shown.dark
     };
 
     if shown.view.icon != view.icon || shown.dark != dark {

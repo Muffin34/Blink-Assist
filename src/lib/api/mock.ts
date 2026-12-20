@@ -31,7 +31,6 @@ function todayData(): TodaySummary {
       nextBreakInMinutes: 20,
       spans: [],
       breaks: [],
-      streakDays: 0,
     };
   }
   const spans: [number, number][] = [
@@ -55,7 +54,6 @@ function todayData(): TodaySummary {
     nextBreakInMinutes: 8,
     spans,
     breaks,
-    streakDays: 4,
   };
 }
 

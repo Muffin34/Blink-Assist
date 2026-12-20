@@ -51,7 +51,7 @@ pub struct UiQueue(Mutex<Queue>);
 
 #[derive(Default)]
 struct Queue {
-    items: VecDeque<Update>,
+    items: VecDeque<(Update, TrayView)>,
     last: Option<(Look, u64)>,
 }
 
@@ -63,8 +63,9 @@ pub fn post(app: &AppHandle, u: Update) {
         if !needs_post(&u, &look, q.last.as_ref()) {
             return;
         }
+        let view = look.tray.clone();
         q.last = Some((look, u.now_ms));
-        q.items.push_back(u);
+        q.items.push_back((u, view));
         // A drain is already on its way and will take this one too.
         if q.items.len() > 1 {
             return;
@@ -92,8 +93,8 @@ fn drain(app: &AppHandle) {
             .unwrap_or_else(|e| e.into_inner())
             .items
             .pop_front();
-        let Some(u) = next else { break };
-        tray::apply(app, u);
+        let Some((u, view)) = next else { break };
+        tray::apply(app, view, u.now_ms);
         reminder::apply(app, u);
     }
 }

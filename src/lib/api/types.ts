@@ -24,8 +24,6 @@ export interface TodaySummary {
   /** Stretches of screen time, [start, end] in minutes since local midnight. */
   spans: [number, number][];
   breaks: TimelineBreak[];
-  /** Good days in a row (three in four breaks taken). */
-  streakDays: number;
 }
 
 /** Streaks for the Today flame and the Specs page. */

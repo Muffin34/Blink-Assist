@@ -223,6 +223,12 @@ function drawSpecs(el: Element, mood: Mood, outfit: Outfit, nightcap: boolean, s
   el.innerHTML = specsSvg({ mood, outfit, nightcap, size });
 }
 
+/** Writes text only when it changed: most of the card is the same from tick to tick. */
+function setText(doc: Document, id: string, text: string): void {
+  const el = doc.getElementById(id)!;
+  if (el.textContent !== text) el.textContent = text;
+}
+
 export function render(s: CardState, look: CardLook, now: number, doc: Document = document): void {
   const card = doc.getElementById('card')!;
   const pill = doc.getElementById('pill')!;
@@ -237,7 +243,7 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
     pill.hidden = false;
     pill.dataset.outcome = s.outcome;
     drawSpecs(doc.getElementById('pill-specs')!, moodFor(s, shownMs), outfit, nightcap, 40);
-    doc.getElementById('pill-text')!.textContent = pillText(s.outcome, s.nextMinutes, voice);
+    setText(doc, 'pill-text', pillText(s.outcome, s.nextMinutes, voice));
     return;
   }
   card.hidden = false;
@@ -263,13 +269,13 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   card.dataset.tod = timeOfDay(look.hour);
   card.classList.toggle('snow', look.month === 11);
   drawSpecs(doc.getElementById('mascot')!, lines.mood, outfit, nightcap, 56);
-  doc.getElementById('title')!.textContent = lines.title;
-  doc.getElementById('prompt')!.textContent = lines.prompt;
+  setText(doc, 'title', lines.title);
+  setText(doc, 'prompt', lines.prompt);
   const fact = doc.getElementById('fact')!;
   fact.hidden = !(s.facts ?? true);
-  doc.getElementById('fact-text')!.textContent = factAt(look.number);
+  setText(doc, 'fact-text', factAt(look.number));
   doc.documentElement.style.setProperty('--progress', `${(progress(s) * 100).toFixed(1)}%`);
-  doc.getElementById('snooze')!.textContent = `Snooze ${s.snoozeMinutes} min`;
-  doc.getElementById('left')!.textContent = timeLeft(s.remainingMs);
-  doc.getElementById('status')!.textContent = lines.status;
+  setText(doc, 'snooze', `Snooze ${s.snoozeMinutes} min`);
+  setText(doc, 'left', timeLeft(s.remainingMs));
+  setText(doc, 'status', lines.status);
 }

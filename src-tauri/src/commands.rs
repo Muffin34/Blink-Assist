@@ -37,8 +37,6 @@ pub struct TodaySummary {
     /// Stretches of screen time as [start, end] minutes since local midnight.
     pub spans: Vec<[u32; 2]>,
     pub breaks: Vec<TimelineBreak>,
-    /// Good days in a row (three in four breaks taken, one free miss a week).
-    pub streak_days: u32,
 }
 
 /// Streak and badges for the Specs page and the Today flame.
@@ -111,13 +109,12 @@ pub async fn get_today(app: AppHandle) -> TodaySummary {
     let next = app.state::<Engine>().next_break_in_ms();
     let (wall, since) = now();
     let Some(h) = hist(&app) else {
-        return today(&DayTotals::default(), next, 0, &[], &[], 0);
+        return today(&DayTotals::default(), next, 0, &[], &[]);
     };
+    // Today's rows only: the streak comes with get_progress, which reads the whole year.
     let (day_start, breaks, spans) = h.today_rows(wall, since);
     let totals = stats::day_totals(day_start, day_start + stats::DAY_MS, &breaks, &spans);
-    let (days, wd) = h.days_with_weekdays(wall, since, MAX_DAYS as usize);
-    let streak = progress::streak(&days, &wd).current;
-    today(&totals, next, day_start, &breaks, &spans, streak)
+    today(&totals, next, day_start, &breaks, &spans)
 }
 
 #[tauri::command]
@@ -232,7 +229,6 @@ fn today(
     day_start: u64,
     breaks: &[BreakRec],
     spans: &[SpanRec],
-    streak_days: u32,
 ) -> TodaySummary {
     let day_end = day_start + stats::DAY_MS;
     let minute = |ms: u64| {
@@ -261,7 +257,6 @@ fn today(
                 outcome: b.outcome.as_str(),
             })
             .collect(),
-        streak_days,
     }
 }
 
@@ -479,7 +474,7 @@ mod tests {
     use crate::recorder::BreakOutcome;
 
     fn empty() -> TodaySummary {
-        today(&DayTotals::default(), None, 0, &[], &[], 0)
+        today(&DayTotals::default(), None, 0, &[], &[])
     }
 
     #[test]
@@ -496,8 +491,7 @@ mod tests {
                 "longestStretchMinutes",
                 "nextBreakInMinutes",
                 "screenMinutes",
-                "spans",
-                "streakDays"
+                "spans"
             ]
         );
         assert_eq!(json["nextBreakInMinutes"], serde_json::Value::Null);
@@ -505,8 +499,7 @@ mod tests {
 
     #[test]
     fn next_break_rounds_up_to_whole_minutes() {
-        let mins =
-            |ms| today(&DayTotals::default(), Some(ms), 0, &[], &[], 0).next_break_in_minutes;
+        let mins = |ms| today(&DayTotals::default(), Some(ms), 0, &[], &[]).next_break_in_minutes;
         assert_eq!(mins(0), Some(0));
         assert_eq!(mins(1), Some(1));
         assert_eq!(mins(60_000), Some(1));
@@ -540,7 +533,7 @@ mod tests {
                 outcome: BreakOutcome::Snoozed,
             },
         ];
-        let t = today(&DayTotals::default(), None, day, &breaks, &spans, 3);
+        let t = today(&DayTotals::default(), None, day, &breaks, &spans);
         assert_eq!(t.spans, [[0, 10], [540, 541]]);
         assert_eq!(
             t.breaks,
@@ -549,7 +542,6 @@ mod tests {
                 outcome: "snoozed"
             }]
         );
-        assert_eq!(t.streak_days, 3);
     }
 
     #[test]

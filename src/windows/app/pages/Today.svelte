@@ -43,6 +43,7 @@
     return () => clearInterval(timer);
   });
 
+  const streakDays = $derived(progress?.streak.current ?? 0);
   const voice = $derived(app.settings?.voice ?? 'bestie');
   const outfit = $derived(
     onlyUnlocked(app.settings?.outfit ?? DEFAULT_OUTFIT, progress?.streak.best ?? 0, new Set(progress?.badges ?? [])),
@@ -53,7 +54,7 @@
           hour: now.getHours(),
           taken: today.breaksTaken,
           due: today.breaksDue,
-          streak: today.streakDays,
+          streak: streakDays,
           fresh: (progress?.totalTaken ?? 0) === 0 && today.breaksDue === 0,
         })
       : '',
@@ -127,7 +128,7 @@
         {outfit}
         size={64}
         nightcap={isNightcapHour(now.getHours())}
-        plantStage={plantStage(today.streakDays)}
+        plantStage={plantStage(streakDays)}
       />
       {#if record && progress}
         <p class="bubble record" role="status">{recordLine(voice, record, progress.records)}</p>
@@ -210,8 +211,8 @@
         <div>
           <dt>streak of good days</dt>
           <dd class="streak">
-            <Flame lit={today.streakDays > 0} bandaged={progress?.streak.bandaged ?? false} />
-            {today.streakDays} {today.streakDays === 1 ? 'day' : 'days'}
+            <Flame lit={streakDays > 0} bandaged={progress?.streak.bandaged ?? false} />
+            {streakDays} {streakDays === 1 ? 'day' : 'days'}
           </dd>
         </div>
       </dl>

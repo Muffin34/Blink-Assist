@@ -112,6 +112,8 @@ window is destroyed and memory falls back to about 8 MB. Between breaks, the app
 
 **v0.4.0: 130 MB to 135 MB.** The break exercises, eye facts and a taller card (for the fact line) grew the WebView's renderer process by about 4 MB, to 38.8 MB; the other processes did not change. The card measured 130.5 MB on CI, just over the old line. The window was trimmed to the tallest card (296 px, from 312), and the budget raised to 135 MB. Memory is still released within a second of the card closing (about 11 MB), and between breaks the app stays at about 4 MB.
 
+**v0.4.1: less work per tick.** While a card is up the UI thread wakes four times a second. Each wake used to work out the tray's view a second time and read the taskbar colour from the registry; the view is now passed along and the colour is read once a minute. The card writes a line of text only when it changed, so most ticks touch only the progress ring. The Today page stopped reading a year of history just for the streak (it already comes with the progress read). The binary dropped the PNG decoder (icons are decoded at build time). Measured locally in Chromium, the card's renderer is about 64 MB, of which a blank page is 46 MB; the font (1.4 MB) and the animations (2.5 MB) were kept, as cutting them would change the design for about 3 %.
+
 **The way to get under 80 MB** is to draw the card natively, with Win32 and Direct2D,
 instead of in a WebView. That would remove the 112 MB entirely, to roughly 10 MB while
 showing. The cost is the card's HTML/CSS design and its browser-run tests. It is a design

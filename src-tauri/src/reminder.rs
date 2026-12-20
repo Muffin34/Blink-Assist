@@ -78,6 +78,9 @@ pub struct CardState {
     pub exercises: bool,
     /// Show an eye fact on the card.
     pub facts: bool,
+    /// This card's place in the exercise and eye-fact rotation. Kept here rather than in
+    /// the card's own storage, which would start another WebView2 process.
+    pub number: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -119,6 +122,7 @@ pub fn running(u: &Update) -> Option<CardState> {
             held_minutes: u.break_info.held_ms / MIN,
             exercises: true,
             facts: true,
+            number: 0,
         }),
         _ => None,
     }
@@ -149,6 +153,7 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         held_minutes: 0,
         exercises: true,
         facts: true,
+        number: 0,
     })
 }
 
@@ -192,6 +197,14 @@ struct Card {
     /// "look away" cue plays once, when you stop typing, if that comes after the card.
     shown_at: u64,
     counting: bool,
+    /// The rotation number of the card on screen; 0 before the first card.
+    number: u64,
+}
+
+/// Where the rotation starts when the app starts: a spot that changes from minute to
+/// minute, so a restart doesn't always begin with the same fact.
+fn first_number() -> u64 {
+    crate::history::wall_now_ms() / MIN % 100_000 + 1
 }
 
 /// The countdown starting this soon after the card appeared is covered by the card's own
@@ -227,6 +240,10 @@ pub fn apply(app: &AppHandle, u: Update) {
         Some(Event::Show) => {
             card.generation += 1;
             card.done = None;
+            card.number = match card.number {
+                0 => first_number(),
+                n => n + 1,
+            };
             let prepared = current(app, &card).is_some();
             if let Err(e) = show(app, &mut card) {
                 eprintln!("reminder card could not be shown: {e}");
@@ -293,6 +310,10 @@ fn current(app: &AppHandle, card: &Card) -> Option<tauri::WebviewWindow> {
 
 fn send(app: &AppHandle, card: &Card, state: Option<CardState>) {
     if let (Some(s), Some(label)) = (state, card.label.as_deref()) {
+        let s = CardState {
+            number: card.number,
+            ..s
+        };
         let _ = app.emit_to(label, "reminder", with_look(app, s));
     }
 }
@@ -446,10 +467,13 @@ pub async fn reminder_state(
     engine: State<'_, Engine>,
     card: State<'_, CardWindow>,
 ) -> Result<Option<CardState>, ()> {
-    let done = card.0.lock().unwrap_or_else(|e| e.into_inner()).done;
+    let (done, number) = {
+        let c = card.0.lock().unwrap_or_else(|e| e.into_inner());
+        (c.done, c.number)
+    };
     Ok(done
         .or_else(|| running(&engine.snapshot()))
-        .map(|s| with_look(&app, s)))
+        .map(|s| with_look(&app, CardState { number, ..s })))
 }
 
 #[cfg(test)]
@@ -582,6 +606,7 @@ mod tests {
                 "kind",
                 "nextMinutes",
                 "night",
+                "number",
                 "outcome",
                 "outfit",
                 "paused",

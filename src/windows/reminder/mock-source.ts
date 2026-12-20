@@ -41,6 +41,8 @@ export function startMock(onState: (s: CardState) => void) {
       heldMinutes: Number(params.get('held') ?? 0) || 0,
       exercises: params.get('exercises') !== '0',
       facts: params.get('facts') !== '0',
+      // ?card=1 tries a card number (the app counts them).
+      number: Math.max(0, Math.floor(Number(params.get('card')) || 0)),
     });
 
   const onInput = () => (lastInput = performance.now());

@@ -33,6 +33,8 @@ export interface CardState {
   exercises: boolean;
   /** Show an eye fact on each card. */
   facts: boolean;
+  /** This card's place in the exercise and fact rotation, counted by the app. */
+  number: number;
 }
 
 /** A hold this long earns a "that was a long one" card. Matches reminder.rs. */

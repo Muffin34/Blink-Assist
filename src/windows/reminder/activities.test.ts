@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duration, linesFor, timeLeft, type CardState } from './card';
-import { activityAt, CYCLE, takeCardNumber, COUNT_KEY } from './rotation';
+import { activityAt, CYCLE } from './rotation';
 import { FACTS, FACT_ORDER, factAt } from '../../lib/facts';
 
 const base: Pick<CardState, 'breakMs' | 'remainingMs' | 'paused' | 'voice' | 'breathing' | 'kind' | 'heldMinutes'> = {
@@ -84,14 +84,5 @@ describe('eye facts', () => {
     const first = Array.from({ length: FACTS.length }, (_, n) => factAt(n));
     expect(new Set(first).size).toBe(FACTS.length);
     expect(factAt(FACTS.length)).toBe(factAt(0));
-  });
-
-  it('move on by one each card, kept in the window storage', () => {
-    const m = new Map<string, string>();
-    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-    expect([takeCardNumber(store), takeCardNumber(store), takeCardNumber(store)]).toEqual([0, 1, 2]);
-    m.set(COUNT_KEY, 'junk');
-    expect(takeCardNumber(store)).toBe(0);
-    expect(takeCardNumber(null, () => 0.5)).toBe(500);
   });
 });

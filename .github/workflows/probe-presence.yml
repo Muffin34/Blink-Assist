@@ -16,45 +16,39 @@ jobs:
           using System; using System.Runtime.InteropServices;
           public static class P {
             [DllImport("powrprof.dll")] public static extern uint CallNtPowerInformation(int level, IntPtr inBuf, uint inLen, IntPtr outBuf, uint outLen);
-            public static string State() { IntPtr b = Marshal.AllocHGlobal(4); uint r = CallNtPowerInformation(16, IntPtr.Zero, 0, b, 4); int v = Marshal.ReadInt32(b); Marshal.FreeHGlobal(b); return "ses r=" + r + " v=0x" + v.ToString("X"); }
-            public static string List() {
-              int size = 1 << 16; IntPtr b = Marshal.AllocHGlobal(size);
-              uint r = CallNtPowerInformation(45, IntPtr.Zero, 0, b, (uint)size);
-              string s = "list r=0x" + r.ToString("X");
-              if (r == 0) { long n = Marshal.ReadInt64(b); s += " count=" + n;
-                // Dump the first bytes for inspection.
-                var sb = new System.Text.StringBuilder(); for (int i = 0; i < 160; i++) sb.Append(Marshal.ReadByte(b, i).ToString("X2")); s += " head=" + sb; }
-              Marshal.FreeHGlobal(b); return s;
+            public static string Q(int level, int size) {
+              IntPtr b = Marshal.AllocHGlobal(size); for (int i = 0; i < size; i++) Marshal.WriteByte(b, i, 0);
+              uint r = CallNtPowerInformation(level, IntPtr.Zero, 0, b, (uint)size);
+              var sb = new System.Text.StringBuilder(); for (int i = 0; i < Math.Min(size, 96); i++) sb.Append(Marshal.ReadByte(b, i).ToString("X2"));
+              Marshal.FreeHGlobal(b); return "level " + level + " r=0x" + r.ToString("X") + " " + sb;
             }
           }
           '@
-          Set-Content probe.ps1 -Value ("Add-Type -TypeDefinition @'`n" + $probe + "`n'@`n[P]::State()`n[P]::List()")
+          Set-Content probe.ps1 -Value ("Add-Type -TypeDefinition @'`n" + $probe + "`n'@`n[P]::Q(16, 4)`n[P]::Q(42, 4)`n[P]::Q(45, 65536)`n[P]::Q(45, 4096)")
+          "== baseline"; pwsh -NoProfile -File probe.ps1
 
-          $req = @'
-          using System; using System.Runtime.InteropServices; using System.Threading;
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
           public static class R {
-            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct RC { public uint Version; public uint Flags; public string Reason; }
-            [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr PowerCreateRequest(ref RC c);
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct RC { public uint Version; public uint Flags; public IntPtr Reason; }
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr PowerCreateRequest(ref RC c);
             [DllImport("kernel32.dll", SetLastError=true)] public static extern bool PowerSetRequest(IntPtr h, int t);
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern bool PowerClearRequest(IntPtr h, int t);
             [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
-            public static void Hold(string mode) {
-              if (mode == "request") { var c = new RC { Version = 0, Flags = 1, Reason = "video" }; var h = PowerCreateRequest(ref c); System.IO.File.WriteAllText("held.txt", "h=" + h + " set=" + PowerSetRequest(h, 0) + " err=" + Marshal.GetLastWin32Error()); }
-              else { System.IO.File.WriteAllText("held.txt", "ste=" + SetThreadExecutionState(0x80000002)); }
-              Thread.Sleep(25000);
-            }
+            public static IntPtr H;
+            public static string Set() { var c = new RC { Version = 0, Flags = 1, Reason = Marshal.StringToHGlobalUni("video") }; H = PowerCreateRequest(ref c); bool ok = PowerSetRequest(H, 0); return "h=" + H + " set=" + ok + " err=" + Marshal.GetLastWin32Error(); }
+            public static bool Clear() { return PowerClearRequest(H, 0); }
           }
           '@
-          foreach ($mode in 'request', 'thread') {
-            Remove-Item held.txt -ErrorAction SilentlyContinue
-            $cmd = "Add-Type -TypeDefinition @'`n$req`n'@; [R]::Hold('$mode')"
-            $p = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', $cmd -PassThru
-            Start-Sleep 8
-            "== $mode held: $(Get-Content held.txt -ErrorAction SilentlyContinue)"
-            "-- as admin:"; pwsh -NoProfile -File probe.ps1
-            "-- powercfg:"; powercfg /requests | Select-String -Pattern 'DISPLAY|SYSTEM|\[|None' | ForEach-Object { $_.Line }
-            "-- as a basic user:"
-            runas /trustlevel:0x20000 "pwsh -NoProfile -File $PWD\probe.ps1 > $PWD\basic.txt 2>&1"
-            Start-Sleep 6
-            Get-Content basic.txt -ErrorAction SilentlyContinue
-            $p | Wait-Process
-          }
+          "== PowerSetRequest(DisplayRequired): $([R]::Set())"
+          pwsh -NoProfile -File probe.ps1
+          powercfg /requests | Out-String
+          "-- as a basic user:"
+          runas /trustlevel:0x20000 "cmd /c pwsh -NoProfile -File $PWD\probe.ps1 > $PWD\basic.txt 2>&1"
+          Start-Sleep 8
+          Get-Content basic.txt -ErrorAction SilentlyContinue
+          "cleared=$([R]::Clear())"
+          "== SetThreadExecutionState(display): 0x$('{0:X}' -f [R]::SetThreadExecutionState(0x80000002))"
+          pwsh -NoProfile -File probe.ps1
+          powercfg /requests | Out-String
+          [void][R]::SetThreadExecutionState(0x80000000)

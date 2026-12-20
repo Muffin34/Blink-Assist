@@ -1,4 +1,6 @@
-//! Draws the tray icon (the storyboard's three designs) as 32x32 RGBA pixels.
+//! Draws the tray icon (the storyboard's three designs) as 32x32 RGBA pixels. Inside the
+//! ring sits Specs' face, two eyes that get sleepier as the next break comes due and close
+//! while reminders are paused.
 //!
 //! Drawing in code instead of shipping 46 PNG frames keeps the binary smaller, and the icon
 //! is only redrawn when it changes (once a minute at most), which takes microseconds.
@@ -12,6 +14,11 @@ const STROKE: f32 = 2.2 * SCALE;
 const DOT_RADIUS: f32 = 2.2 * SCALE;
 /// Dashes of the paused ring: 2.4 units on, 2.4 off.
 const DASH: f32 = 2.4 * SCALE;
+/// Specs' eyes: centres, radius, and how thick a closed eye's line is.
+const EYE_Y: f32 = 8.6 * SCALE;
+const EYE_DX: f32 = 2.0 * SCALE;
+const EYE_R: f32 = 1.15 * SCALE;
+const LID_LINE: f32 = 0.5 * SCALE;
 /// 4x4 samples per pixel for smooth edges.
 const SAMPLES: u32 = 4;
 
@@ -67,10 +74,39 @@ fn on_ring(d: f32) -> bool {
     (d - RADIUS).abs() <= STROKE / 2.0
 }
 
+/// How far Specs' lids are down, 0 (wide awake) to 1 (asleep). Awake for the first half of
+/// the wait, then drowsier until the break is due.
+pub fn lids(icon: Icon) -> f32 {
+    match icon {
+        Icon::Progress(step) => {
+            let half = PROGRESS_STEPS / 2;
+            f32::from(step.min(PROGRESS_STEPS).saturating_sub(half)) / f32::from(half) * 0.85
+        }
+        Icon::Paused => 1.0,
+        Icon::Quiet => 0.0,
+    }
+}
+
+/// Whether a point is on one of Specs' eyes, with the lids `lid` of the way down.
+fn on_eye(x: f32, y: f32, lid: f32) -> bool {
+    [CENTER - EYE_DX, CENTER + EYE_DX].iter().any(|&cx| {
+        let (dx, dy) = (x - cx, y - EYE_Y);
+        if lid >= 0.85 {
+            // Closed: a short line across the eye.
+            dx.abs() <= EYE_R && dy.abs() <= LID_LINE
+        } else {
+            (dx * dx + dy * dy).sqrt() <= EYE_R && y >= EYE_Y - EYE_R + 2.0 * EYE_R * lid
+        }
+    })
+}
+
 /// Which colour layer a sample point falls in, if any. Later layers paint over earlier ones.
 fn sample(icon: Icon, x: f32, y: f32) -> Option<Layer> {
     let (dx, dy) = (x - CENTER, y - CENTER);
     let d = (dx * dx + dy * dy).sqrt();
+    if icon != Icon::Quiet && on_eye(x, y, lids(icon)) {
+        return Some(Layer::Accent);
+    }
     match icon {
         Icon::Paused => {
             if !on_ring(d) {
@@ -267,6 +303,24 @@ mod tests {
         assert!(ring_pixels.iter().any(|&a| a > 200), "some dashes");
         assert!(ring_pixels.iter().any(|&a| a < 40), "some gaps");
         assert_eq!(pixel(&buf, 16, 16)[3], 0);
+    }
+
+    #[test]
+    fn specs_gets_sleepier_as_the_break_comes_due() {
+        // A point near the top of the left eye, and one at its middle.
+        let (top, mid) = ((12, 15), (12, 17));
+        let awake = render(Icon::Progress(0), false);
+        assert_eq!(rgb(pixel(&awake, top.0, top.1)), LIGHT_ACCENT);
+        assert_eq!(lids(Icon::Progress(10)), 0.0);
+        assert!(lids(Icon::Progress(15)) > 0.3 && lids(Icon::Progress(15)) < 0.6);
+        let sleepy = render(Icon::Progress(20), false);
+        assert_eq!(pixel(&sleepy, top.0, top.1)[3], 0);
+        assert!(pixel(&sleepy, mid.0, mid.1)[3] > 100);
+        // Paused: eyes closed. (Quiet keeps its dot and has no face.)
+        let paused = render(Icon::Paused, false);
+        assert_eq!(pixel(&paused, top.0, top.1)[3], 0);
+        assert!(pixel(&paused, mid.0, mid.1)[3] > 100);
+        assert_eq!(lids(Icon::Quiet), 0.0);
     }
 
     #[test]

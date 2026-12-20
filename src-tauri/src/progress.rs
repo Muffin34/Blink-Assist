@@ -30,6 +30,9 @@ pub struct Streak {
 pub struct Kept {
     pub best: u32,
     pub badges: Vec<String>,
+    /// The most breaks taken in one day, and in one week (Monday to Sunday).
+    pub best_day: u32,
+    pub best_week: u32,
 }
 
 impl Kept {
@@ -54,6 +57,14 @@ impl Kept {
         changed
     }
 
+    /// Adds the day and week records just worked out. True when either grew.
+    pub fn merge_records(&mut self, r: Records) -> bool {
+        let before = (self.best_day, self.best_week);
+        self.best_day = self.best_day.max(r.best_day);
+        self.best_week = self.best_week.max(r.best_week);
+        before != (self.best_day, self.best_week)
+    }
+
     /// The kept badges that are still badges, in the order of [`BADGES`].
     pub fn badges(&self) -> Vec<&'static str> {
         BADGES
@@ -62,6 +73,31 @@ impl Kept {
             .filter(|b| self.badges.iter().any(|k| k == b))
             .collect()
     }
+}
+
+/// Personal records: the most breaks taken in a day and in a week, and the longest streak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    pub best_day: u32,
+    pub best_week: u32,
+    pub best_streak: u32,
+}
+
+/// The day and week records in `days` (oldest first, `wd` their weekdays). Weeks run Monday
+/// to Sunday; the week still going counts, so a record can fall midweek.
+pub fn records(days: &[DayTotals], wd: &[Weekday]) -> Records {
+    let mut r = Records::default();
+    let mut week = 0;
+    for (i, d) in days.iter().enumerate() {
+        if wd.get(i) == Some(&0) {
+            week = 0;
+        }
+        week += d.taken;
+        r.best_day = r.best_day.max(d.taken);
+        r.best_week = r.best_week.max(week);
+    }
+    r
 }
 
 /// The weekday of each day, oldest first, given the weekday of the last one.
@@ -299,5 +335,39 @@ mod tests {
         // An id no longer known is ignored.
         let k3 = Kept::from_json(r#"{"best":2,"badges":["gone","week-one"]}"#);
         assert_eq!(k3.badges(), vec!["week-one"]);
+    }
+
+    #[test]
+    fn records_count_days_and_monday_to_sunday_weeks() {
+        let days: Vec<_> = [3, 9, 4, 1, 2, 2, 2, 5, 5]
+            .iter()
+            .map(|&n| day(n, n))
+            .collect();
+        // Sunday first: it closes a week of its own.
+        let wd = weekdays(days.len(), 0);
+        assert_eq!(wd[0], 6);
+        let r = records(&days, &wd);
+        assert_eq!(r.best_day, 9);
+        assert_eq!(r.best_week, 9 + 4 + 1 + 2 + 2 + 2 + 5);
+        assert_eq!(records(&[], &[]), Records::default());
+    }
+
+    #[test]
+    fn records_are_kept_and_only_grow() {
+        let mut k = Kept::default();
+        assert!(k.merge_records(Records {
+            best_day: 9,
+            best_week: 40,
+            best_streak: 0
+        }));
+        assert!(!k.merge_records(Records {
+            best_day: 5,
+            best_week: 30,
+            best_streak: 0
+        }));
+        assert_eq!((k.best_day, k.best_week), (9, 40));
+        // Saved before records existed: they start at nothing.
+        let old = Kept::from_json(r#"{"best":4,"badges":["first-blink"]}"#);
+        assert_eq!((old.best, old.best_day, old.best_week), (4, 0, 0));
     }
 }

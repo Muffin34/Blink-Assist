@@ -134,20 +134,23 @@ export const mock = {
     return true;
   },
   async getProgress(): Promise<Progress> {
-    if (empty) return { streak: { current: 0, best: 0, bandaged: false }, badges: [], totalTaken: 0 };
+    if (empty) return { streak: { current: 0, best: 0, bandaged: false }, badges: [], totalTaken: 0, records: { bestDay: 0, bestWeek: 0, bestStreak: 0 } };
     return {
       streak: { current: 4, best: 9, bandaged: true },
       badges: ['first-blink', 'warming-up', 'week-one', 'night-owl', 'comeback', 'weekend-warrior', 'hundred-club'],
       totalTaken: 412,
+      // ?record=1 makes this week's numbers a new record, for the celebration.
+      records: { bestDay: 14, bestWeek: new URLSearchParams(location.search).has('record') ? 75 : 71, bestStreak: 9 },
     };
   },
   async getWrapped(): Promise<Wrapped> {
-    // Last full week: the Monday before this week's Monday.
-    const startsDaysAgo = ((new Date().getDay() + 6) % 7) + 7;
+    // On a Sunday, this week so far; otherwise the last full week.
+    const day = new Date().getDay();
+    const startsDaysAgo = day === 0 ? 6 : ((day + 6) % 7) + 7;
     if (empty) {
-      return { startsDaysAgo, taken: 0, due: 0, goodDays: 0, restMinutes: 0, screenMinutes: 0, bestStreak: 0, peakHour: null };
+      return { startsDaysAgo, taken: 0, due: 0, goodDays: 0, restMinutes: 0, screenMinutes: 0, bestStreak: 0, bestDay: null, bestDayTaken: 0, longestStretchMinutes: 0, bestWeekEver: false };
     }
-    return { startsDaysAgo, taken: 71, due: 84, goodDays: 5, restMinutes: 24, screenMinutes: 2210, bestStreak: 9, peakHour: 15 };
+    return { startsDaysAgo, taken: 71, due: 84, goodDays: 5, restMinutes: 24, screenMinutes: 2210, bestStreak: 9, bestDay: 2, bestDayTaken: 14, longestStretchMinutes: 104, bestWeekEver: true };
   },
   async saveImage(png: Uint8Array): Promise<string | null> {
     if (png.length < 8) throw new Error("That image couldn't be saved.");

@@ -3,6 +3,7 @@
   import { DEFAULT_OUTFIT, isNightcapHour, plantStage } from '../../../lib/specs';
   import { onlyUnlocked } from '../../../lib/progress';
   import { greeting } from '../../../lib/voice';
+  import { beaten, readSeen, recordLine, writeSeen } from '../../../lib/records';
   import Mascot from '../components/Mascot.svelte';
   import Flame from '../components/Flame.svelte';
   import WrappedDialog from '../components/WrappedDialog.svelte';
@@ -58,8 +59,31 @@
       : '',
   );
   const happy = $derived(!!today && today.breaksDue >= 3 && today.breaksTaken === today.breaksDue);
-  // Wrapped is announced on Mondays; the Specs page has it any day.
-  const monday = $derived(now.getDay() === 1);
+  // The weekly recap is announced from Sunday evening through Monday; the Specs page has it
+  // any day.
+  const recapTime = $derived(now.getDay() === 1 || (now.getDay() === 0 && now.getHours() >= 18));
+
+  // A record beaten since the last one cheered. The first look only notes where they stand.
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  let seen = $state(readSeen(store));
+  $effect(() => {
+    if (progress && !seen) {
+      seen = progress.records;
+      writeSeen(store, progress.records);
+    }
+  });
+  const record = $derived(progress && seen ? beaten(seen, progress.records)[0] : undefined);
+  function cheered() {
+    if (!progress) return;
+    seen = progress.records;
+    writeSeen(store, progress.records);
+  }
   const date = $derived(now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
   const nowMin = $derived(now.getHours() * 60 + now.getMinutes());
 
@@ -97,14 +121,19 @@
   {#if today}
     <div class="hello">
       <Mascot
-        mood={happy ? 'proud' : 'hello'}
+        mood={record ? 'done' : happy ? 'proud' : 'hello'}
         {outfit}
         size={64}
         nightcap={isNightcapHour(now.getHours())}
         plantStage={plantStage(today.streakDays)}
       />
-      <p class="bubble">{line}</p>
-      {#if monday && openSpecs}
+      {#if record && progress}
+        <p class="bubble record" role="status">{recordLine(voice, record, progress.records)}</p>
+        <button type="button" class="wrapped-btn" onclick={cheered}>Nice!</button>
+      {:else}
+        <p class="bubble">{line}</p>
+      {/if}
+      {#if recapTime && openSpecs && !record}
         <button type="button" class="wrapped-btn" onclick={() => (showWrapped = true)}>
           Your week, wrapped
         </button>
@@ -238,6 +267,9 @@
     border-radius: 3px;
     background: var(--side);
     transform: rotate(45deg);
+  }
+  .bubble.record {
+    font-weight: 600;
   }
   .wrapped-btn {
     margin-left: auto;

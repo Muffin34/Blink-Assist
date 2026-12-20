@@ -36,14 +36,24 @@ export interface Streak {
   bandaged: boolean;
 }
 
+/** Personal records, kept so pruned history never lowers them. */
+export interface Records {
+  /** Most breaks taken in one day. */
+  bestDay: number;
+  /** Most breaks taken in one week, Monday to Sunday. */
+  bestWeek: number;
+  bestStreak: number;
+}
+
 export interface Progress {
   streak: Streak;
   /** Earned badge ids, in the order the Specs page shows them. */
   badges: string[];
   totalTaken: number;
+  records: Records;
 }
 
-/** Last week, Monday to Sunday, for the Wrapped card. */
+/** A week, Monday to Sunday, for the Wrapped card: the week still going on a Sunday, else the last one. */
 export interface Wrapped {
   startsDaysAgo: number;
   taken: number;
@@ -52,8 +62,13 @@ export interface Wrapped {
   restMinutes: number;
   screenMinutes: number;
   bestStreak: number;
-  /** The local hour with the most screen time; null when there was none. */
-  peakHour: number | null;
+  /** Weekday (Monday 0) with the most breaks taken; null without any. */
+  bestDay: number | null;
+  bestDayTaken: number;
+  /** The longest stretch of screen time without a break. */
+  longestStretchMinutes: number;
+  /** More breaks taken than in any other week this PC remembers. */
+  bestWeekEver: boolean;
 }
 
 /** One day on the History page. */

@@ -16,12 +16,6 @@ const SKY = '#8db7d6';
 const SUN = '#e9a65a';
 const SOFT = '#b9cddc';
 
-/** "3 pm", "12 pm", "12 am". */
-export function hourText(h: number): string {
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12} ${h < 12 ? 'am' : 'pm'}`;
-}
-
 /** "Dec 14 \u2013 20" or "Nov 30 \u2013 Dec 6" for the week that began `startsDaysAgo` days ago. */
 export function weekLabel(startsDaysAgo: number, today: Date = new Date()): string {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - startsDaysAgo);
@@ -43,13 +37,19 @@ export interface WrappedStat {
   label: string;
 }
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 /** The numbers on the card, in order. */
 export function wrappedStats(w: Wrapped): WrappedStat[] {
+  const good = `${w.goodDays} good ${w.goodDays === 1 ? 'day' : 'days'}`;
   return [
     { value: minutesText(w.restMinutes), label: 'spent looking away' },
-    { value: `${w.taken} of ${w.due}`, label: 'breaks taken' },
-    { value: `${w.goodDays} of 7`, label: 'good days' },
-    { value: w.peakHour == null ? '\u2013' : hourText(w.peakHour), label: 'peak screen hour' },
+    { value: `${w.taken} of ${w.due}`, label: `breaks taken, ${good}` },
+    {
+      value: w.bestDay == null ? '\u2013' : (WEEKDAYS[w.bestDay] ?? '\u2013'),
+      label: w.bestDay == null ? 'best day' : `best day, ${w.bestDayTaken} ${w.bestDayTaken === 1 ? 'break' : 'breaks'} taken`,
+    },
+    { value: w.longestStretchMinutes > 0 ? minutesText(w.longestStretchMinutes) : '\u2013', label: 'longest stretch without a break' },
     { value: `${w.bestStreak} ${w.bestStreak === 1 ? 'day' : 'days'}`, label: 'longest streak' },
   ];
 }
@@ -57,6 +57,9 @@ export function wrappedStats(w: Wrapped): WrappedStat[] {
 /** Specs' line at the bottom of the card. */
 export function wrappedLine(voice: Voice, w: Wrapped): string {
   const share = w.due > 0 ? w.taken / w.due : 0;
+  if (w.bestWeekEver && share >= 0.5) {
+    return { calm: 'Your best week yet. Well done.', bestie: 'Best week EVER. Main character energy.', unhinged: 'Best week ever. Frame it. Tattoo it.' }[voice];
+  }
   if (w.due === 0) {
     return { calm: 'A quiet week. See you next week.', bestie: 'Quiet week? Same time next week, bestie.', unhinged: 'Zero breaks due. Were you even here?' }[voice];
   }

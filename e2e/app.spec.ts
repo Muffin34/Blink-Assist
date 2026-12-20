@@ -215,13 +215,15 @@ test('the Specs page dresses him up with what is unlocked, and shows badges', as
   await expect(page.getByRole('button', { name: /^Beanie/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('last week, wrapped, can be saved as an image', async ({ page }) => {
+test('your week, wrapped, can be saved as an image', async ({ page }) => {
   await page.goto(APP);
   await page.getByRole('button', { name: 'Specs', exact: true }).click();
-  await page.getByRole('button', { name: 'Last week, wrapped' }).click();
+  await page.getByRole('button', { name: 'Your week, wrapped' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your week, wrapped' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('24 min spent looking away');
+  await expect(dialog).toContainText('Wednesday best day, 14 breaks taken');
+  await expect(dialog).toContainText('1 h 44 min longest stretch without a break');
   await noStyleAttributes(page);
   await dialog.getByRole('button', { name: 'Save image' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Saved as blink-assist-wrapped.png.');
@@ -252,4 +254,32 @@ test('voice, breathing guide and the break shortcut are settings', async ({ page
   await expect(keys).toContainText('Ctrl+Alt+Shift+K');
   await page.getByRole('button', { name: 'Turn off' }).click();
   await expect(keys).toContainText('Set shortcut');
+});
+
+test('a beaten record gets a cheer once, and Specs lists the records', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded')) {
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('blink-assist.records', JSON.stringify({ bestDay: 14, bestWeek: 71, bestStreak: 9 }));
+    }
+  });
+  await page.goto(`${APP}?record`);
+  const cheer = page.getByRole('status').filter({ hasText: 'New record!' });
+  await expect(cheer).toContainText('Best week ever: 75 breaks taken.');
+  await page.getByRole('button', { name: 'Nice!' }).click();
+  await expect(cheer).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByText('New record!')).toBeHidden();
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  const records = page.getByRole('definition');
+  await expect(records.filter({ hasText: '75 breaks' })).toBeVisible();
+  await expect(records.filter({ hasText: '14 breaks' })).toBeVisible();
+});
+
+test('the first look at records cheers nothing', async ({ page }) => {
+  await page.goto(`${APP}?record`);
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.locator('.bubble')).toBeVisible();
+  await expect(page.getByText('New record!')).toBeHidden();
 });

@@ -98,28 +98,6 @@ pub fn day_totals(
 }
 
 pub const DAY_MS: u64 = 24 * 60 * MIN;
-const HOUR_MS: u64 = 60 * MIN;
-
-/// Screen time in each local hour of the day (by the clock, so daylight-saving days land in
-/// the right hours), summed over the days between the first and last of `starts`.
-/// `offset` gives the local time's offset from UTC at an instant.
-pub fn screen_by_hour(starts: &[u64], spans: &[SpanRec], offset: impl Fn(u64) -> i64) -> [u64; 24] {
-    let mut hours = [0u64; 24];
-    let (Some(&start), Some(&end)) = (starts.first(), starts.last()) else {
-        return hours;
-    };
-    for s in spans {
-        let (mut a, b) = (s.start.max(start), s.end.min(end));
-        while a < b {
-            let local = (a as i64 + offset(a)).rem_euclid(DAY_MS as i64) as u64;
-            let h = local / HOUR_MS;
-            let next = (a + (HOUR_MS - local % HOUR_MS)).min(b);
-            hours[h as usize] += next - a;
-            a = next;
-        }
-    }
-    hours
-}
 
 impl DayTotals {
     /// A good day for the eyes: three in four breaks taken, or better (SPEC.md 4).
@@ -237,42 +215,6 @@ mod tests {
         );
         assert_eq!((t.taken, t.due, t.skipped), (3, 6, 2));
         assert_eq!((t.early_taken, t.late_taken), (1, 1));
-    }
-
-    #[test]
-    fn screen_time_is_split_into_hours() {
-        let spans = [
-            SpanRec {
-                start: D0 + 9 * 60 * MIN + 30 * MIN,
-                end: D0 + 11 * 60 * MIN,
-            },
-            SpanRec {
-                start: D0 + DAY + 9 * 60 * MIN,
-                end: D0 + DAY + 9 * 60 * MIN + 10 * MIN,
-            },
-            // Runs past the last midnight: only the part inside the days counts.
-            SpanRec {
-                start: D0 + 2 * DAY - 5 * MIN,
-                end: D0 + 2 * DAY + 60 * MIN,
-            },
-        ];
-        let h = screen_by_hour(&[D0, D0 + DAY, D0 + 2 * DAY], &spans, |_| 0);
-        assert_eq!(h[9], 40 * MIN);
-        assert_eq!(h[10], 60 * MIN);
-        assert_eq!(h[23], 5 * MIN);
-        assert_eq!(h.iter().sum::<u64>(), 105 * MIN);
-        // Spring forward at 02:00: from then on the clock is an hour ahead, so a stretch
-        // at 09:00 by the clock is 8 hours after midnight.
-        let hour = 60 * MIN;
-        let change = D0 + 2 * hour;
-        let dst = |t: u64| if t >= change { hour as i64 } else { 0 };
-        let nine = vec![SpanRec {
-            start: D0 + 8 * hour,
-            end: D0 + 8 * hour + 30 * MIN,
-        }];
-        let h = screen_by_hour(&[D0, D0 + DAY - hour], &nine, dst);
-        assert_eq!(h[9], 30 * MIN);
-        assert_eq!(h[8], 0);
     }
 
     fn totals(taken: u32, due: u32) -> DayTotals {

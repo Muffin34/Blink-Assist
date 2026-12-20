@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getProgress, type Progress } from '../../../lib/api';
+  import { recordRows } from '../../../lib/records';
   import { BADGES, ITEMS, nextUnlock, onlyUnlocked, toggleItem, wearing, type Item } from '../../../lib/progress';
   import { DEFAULT_OUTFIT, isNightcapHour, plantStage, type Outfit } from '../../../lib/specs';
   import Mascot from '../components/Mascot.svelte';
@@ -44,7 +45,7 @@
       <h1 id="specs-h">Specs</h1>
       <p class="sub">Your eye-break buddy. Keep a streak going and he gets new things to wear.</p>
     </div>
-    <button type="button" class="btn" onclick={() => (showWrapped = true)}>Last week, wrapped</button>
+    <button type="button" class="btn" onclick={() => (showWrapped = true)}>Your week, wrapped</button>
   </div>
 
   {#if failed}
@@ -79,6 +80,13 @@
           {next.label}.{/if}
       </p>
     </div>
+
+    <h2 id="records-h">Personal records</h2>
+    <dl class="records" aria-labelledby="records-h">
+      {#each recordRows(progress.records) as r (r.label)}
+        <div><dt>{r.label}</dt><dd>{r.value}</dd></div>
+      {/each}
+    </dl>
 
     <h2 id="wardrobe-h">Wardrobe</h2>
     <ul class="items" aria-labelledby="wardrobe-h">
@@ -168,6 +176,23 @@
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+  .records {
+    margin: 12px 0 0;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .records div {
+    display: flex;
+    flex-direction: column-reverse;
+    min-width: 140px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--side);
+  }
+  .records dd {
+    font-size: 20px;
   }
   .stats {
     margin: 0;

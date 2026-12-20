@@ -49,9 +49,11 @@ pub struct ProgressView {
     /// Earned badges, in the order the Specs page shows them.
     pub badges: Vec<&'static str>,
     pub total_taken: u32,
+    pub records: progress::Records,
 }
 
-/// Last week (Monday to Sunday) for the Wrapped card.
+/// The week for the Wrapped card (Monday to Sunday): the one still going on a Sunday, so it
+/// lands as a Sunday recap, and otherwise the last full week.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WrappedView {
@@ -66,8 +68,13 @@ pub struct WrappedView {
     pub screen_minutes: u32,
     /// The longest streak up to the end of that week.
     pub best_streak: u32,
-    /// The local hour with the most screen time, or none if there was none.
-    pub peak_hour: Option<u8>,
+    /// The weekday (Monday 0) with the most breaks taken, and how many; none without any.
+    pub best_day: Option<u8>,
+    pub best_day_taken: u32,
+    /// The longest stretch of screen time without a break that week.
+    pub longest_stretch_minutes: u32,
+    /// More breaks taken than in any other week this PC remembers.
+    pub best_week_ever: bool,
 }
 
 /// One day on the History page.
@@ -141,7 +148,13 @@ fn progress_view(
     streak.best = streak.best.max(kept.best);
     let badges = progress::badges(days, wd, streak.best, earlier_taken);
     kept.merge(streak.best, &badges);
+    kept.merge_records(progress::records(days, wd));
     ProgressView {
+        records: progress::Records {
+            best_day: kept.best_day,
+            best_week: kept.best_week,
+            best_streak: streak.best,
+        },
         streak,
         badges: kept.badges(),
         total_taken: days.iter().map(|d| d.taken).sum::<u32>() + earlier_taken,
@@ -152,39 +165,48 @@ fn progress_view(
 pub async fn get_wrapped(app: AppHandle) -> WrappedView {
     let break_sec = app.state::<SettingsState>().get().break_sec;
     let Some(h) = hist(&app) else {
-        return wrapped(&[], &[], [0; 24], break_sec);
+        return wrapped(&[], &[], break_sec, 0);
     };
+    let kept_best_week = h.kept().0.best_week;
     let (wall, since) = now();
     let n = MAX_DAYS as usize;
     let (days, wd) = h.days_with_weekdays(wall, since, n);
-    let end = last_week_end(&wd);
-    let hours = h.screen_by_hour(wall, since, n, end.saturating_sub(7)..end);
-    wrapped(&days, &wd, hours, break_sec)
+    wrapped(&days, &wd, break_sec, kept_best_week)
 }
 
-/// The index just after last Sunday: the end of the last full week.
+/// The index just after the Wrapped week: today on a Sunday, otherwise last Sunday.
 fn last_week_end(wd: &[progress::Weekday]) -> usize {
-    let today = wd.last().copied().unwrap_or(0);
-    wd.len().saturating_sub(usize::from(today) + 1)
+    match wd.last().copied() {
+        Some(6) => wd.len(),
+        today => wd.len().saturating_sub(usize::from(today.unwrap_or(0)) + 1),
+    }
 }
 
 fn wrapped(
     days: &[DayTotals],
     wd: &[progress::Weekday],
-    hours: [u64; 24],
     break_sec: u32,
+    kept_best_week: u32,
 ) -> WrappedView {
     let end = last_week_end(wd);
     let start = end.saturating_sub(7);
     let week = days.get(start..end).unwrap_or(&[]);
     let taken: u32 = week.iter().map(|d| d.taken).sum();
-    let peak = hours
+    let best = week
         .iter()
         .enumerate()
-        .max_by_key(|&(i, ms)| (*ms, std::cmp::Reverse(i)))
-        .filter(|&(_, ms)| *ms > 0)
-        .map(|(i, _)| i as u8);
+        .max_by_key(|&(i, d)| (d.taken, std::cmp::Reverse(i)))
+        .filter(|(_, d)| d.taken > 0);
+    let ever = progress::records(days, wd).best_week.max(kept_best_week);
     WrappedView {
+        best_day: best.and_then(|(i, _)| wd.get(start + i).copied()),
+        best_day_taken: best.map_or(0, |(_, d)| d.taken),
+        longest_stretch_minutes: week
+            .iter()
+            .map(|d| d.longest_stretch_minutes())
+            .max()
+            .unwrap_or(0),
+        best_week_ever: taken > 0 && taken >= ever,
         starts_days_ago: (days.len() - start).saturating_sub(1) as u32,
         taken,
         due: week.iter().map(|d| d.due).sum(),
@@ -195,7 +217,6 @@ fn wrapped(
         rest_minutes: (u64::from(taken) * u64::from(break_sec)).div_ceil(60) as u32,
         screen_minutes: week.iter().map(|d| d.screen_minutes()).sum(),
         best_streak: progress::streak(&days[..end.min(days.len())], &wd[..end.min(wd.len())]).best,
-        peak_hour: peak,
     }
 }
 
@@ -562,27 +583,42 @@ mod tests {
         }
         days[2] = day(1, 4);
         days[8] = day(9, 9); // this week, not in last week
+        days[3].longest_stretch_ms = 60 * MIN;
         let wd = progress::weekdays(10, 2);
         assert_eq!((wd[0], wd[7]), (0, 0));
-        let mut hours = [0; 24];
-        hours[10] = 5;
-        hours[15] = 5;
-        let w = wrapped(&days, &wd, hours, 20);
+        let w = wrapped(&days, &wd, 20, 0);
         assert_eq!(w.starts_days_ago, 9);
         assert_eq!((w.taken, w.due, w.good_days), (25, 28, 6));
         assert_eq!(w.rest_minutes, 9); // 25 x 20 s = 8 min 20 s, rounded up
         assert_eq!(w.screen_minutes, 7 * 60);
         assert_eq!(w.best_streak, 6);
-        assert_eq!(w.peak_hour, Some(10));
+        // Monday took four, first among the days that tied.
+        assert_eq!((w.best_day, w.best_day_taken), (Some(0), 4));
+        assert_eq!(w.longest_stretch_minutes, 60);
+        assert!(w.best_week_ever);
+        assert!(!wrapped(&days, &wd, 20, 26).best_week_ever);
+    }
+
+    #[test]
+    fn on_a_sunday_wrapped_is_the_week_still_going() {
+        let mut days = vec![day(4, 4); 9];
+        days[8] = day(7, 7);
+        // Nine days ending on a Sunday: this week is days 2..9.
+        let wd = progress::weekdays(9, 6);
+        let w = wrapped(&days, &wd, 20, 0);
+        assert_eq!(w.starts_days_ago, 6);
+        assert_eq!(w.taken, 6 * 4 + 7);
+        assert_eq!((w.best_day, w.best_day_taken), (Some(6), 7));
     }
 
     #[test]
     fn wrapped_and_progress_are_empty_without_history() {
-        let w = wrapped(&[], &[], [0; 24], 20);
+        let w = wrapped(&[], &[], 20, 0);
         assert_eq!(
-            (w.taken, w.due, w.rest_minutes, w.peak_hour),
+            (w.taken, w.due, w.rest_minutes, w.best_day),
             (0, 0, 0, None)
         );
+        assert!(!w.best_week_ever);
         let p = progress_view(&[], &[], &mut progress::Kept::default(), 0);
         assert_eq!(p.streak, progress::Streak::default());
         assert!(p.badges.is_empty());
@@ -590,9 +626,19 @@ mod tests {
         let mut kept = progress::Kept {
             best: 12,
             badges: vec!["week-one".into()],
+            best_day: 15,
+            best_week: 70,
         };
         let p2 = progress_view(&[], &[], &mut kept, 150);
         assert_eq!(p2.streak.best, 12);
+        assert_eq!(
+            (
+                p2.records.best_day,
+                p2.records.best_week,
+                p2.records.best_streak
+            ),
+            (15, 70, 12)
+        );
         assert_eq!(p2.total_taken, 150);
         assert_eq!(
             p2.badges,
@@ -603,7 +649,7 @@ mod tests {
         assert_eq!(v["streak"]["bandaged"], false);
         assert!(v.get("totalTaken").is_some());
         let v = serde_json::to_value(&w).unwrap();
-        assert!(v.get("peakHour").unwrap().is_null());
+        assert!(v.get("bestDay").unwrap().is_null());
         assert!(v.get("startsDaysAgo").is_some());
     }
 }

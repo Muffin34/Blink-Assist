@@ -7,18 +7,16 @@
   <body>
     <div class="card" id="card" role="status" aria-live="polite">
       <div class="top">
-        <svg class="eye" aria-hidden="true" width="30" height="30" viewBox="0 0 30 30">
-          <path d="M3 15c3.5-5.5 7.5-8 12-8s8.5 2.5 12 8c-3.5 5.5-7.5 8-12 8s-8.5-2.5-12-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-          <circle cx="15" cy="15" r="3.6" fill="var(--accent)" />
-          <rect class="lid" x="2" y="6" width="26" height="18" rx="9" fill="var(--card)" />
-        </svg>
+        <div class="mascot-wrap"><div class="ring" aria-hidden="true"></div><div class="mascot" id="mascot"></div></div>
         <div>
-          <h1>Look at something far away</h1>
-          <p>A window, a tree, the far wall. At least 20 feet off. Blink slowly a few times.</p>
+          <h1 id="title">Look at something far away</h1>
+          <p id="prompt">A window, a tree, the far wall. At least 20 feet off. Blink slowly a few times.</p>
         </div>
       </div>
       <div class="horizon" aria-hidden="true">
         <svg width="360" height="84" viewBox="0 0 360 84">
+          <g class="sky-night"><path d="M318 8 a9 9 0 1 0 10 12 a7 7 0 1 1 -10 -12z" fill="#ffe08a" /><circle cx="270" cy="14" r="1.4" fill="#ffffff" /><circle cx="236" cy="6" r="1" fill="#ffffff" /><circle cx="296" cy="26" r="1" fill="#ffffff" /><circle cx="60" cy="10" r="1.2" fill="#ffffff" /></g>
+          <g class="snowflakes"><circle cx="40" cy="0" r="1.6" /><circle cx="110" cy="-14" r="1.3" /><circle cx="170" cy="-6" r="1.8" /><circle cx="235" cy="-20" r="1.4" /><circle cx="300" cy="-3" r="1.6" /><circle cx="345" cy="-11" r="1.2" /></g>
           <path d="M0 46 C70 36 120 42 180 38 S290 32 360 40 V84 H0z" fill="var(--hill1)" />
           <path d="M0 58 C90 48 160 58 240 50 S330 52 360 54 V84 H0z" fill="var(--hill2)" />
           <path d="M0 70 C70 66 150 74 220 68 S320 68 360 70 V84 H0z" fill="var(--hill3)" />
@@ -33,8 +31,9 @@
       </div>
     </div>
     <div class="pill" id="pill" role="status" hidden>
-      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.3l2.6 2.6L11 4.4" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <div class="pill-specs" id="pill-specs"></div>
       <span id="pill-text"></span>
+      <svg class="sparkle" aria-hidden="true" width="64" height="64" viewBox="0 0 64 64"><circle cx="8" cy="20" r="2.4" /><circle cx="56" cy="12" r="2" /><circle cx="50" cy="54" r="2.6" /><circle cx="14" cy="52" r="1.8" /><circle cx="32" cy="4" r="1.6" /></svg>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

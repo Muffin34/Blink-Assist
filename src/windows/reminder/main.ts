@@ -1,5 +1,5 @@
 import './reminder.css';
-import { render, themeFor, type CardState } from './card';
+import { newLook, render, themeFor, type CardState } from './card';
 import { blockBrowserMenu, isTauri } from '../../lib/env';
 
 blockBrowserMenu();
@@ -7,6 +7,16 @@ blockBrowserMenu();
 // Day or Night comes with each state from the Appearance setting; "Match Windows" sends null.
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 let last: CardState | null = null;
+// The title, eye prompt and time of day are picked once: each break gets a fresh window.
+const look = newLook();
+if (!isTauri()) {
+  // Web mode: ?hour=22 and ?month=11 try the night and December looks.
+  const q = new URLSearchParams(location.search);
+  const hour = Number(q.get('hour') ?? NaN);
+  const month = Number(q.get('month') ?? NaN);
+  if (Number.isInteger(hour) && hour >= 0 && hour < 24) look.hour = hour;
+  if (Number.isInteger(month) && month >= 0 && month < 12) look.month = month;
+}
 const applyTheme = () =>
   (document.documentElement.dataset.theme = themeFor(last?.night ?? null, media.matches));
 applyTheme();
@@ -16,7 +26,7 @@ const show = (s: CardState | null) => {
   if (!s) return;
   last = s;
   applyTheme();
-  render(s);
+  render(s, look, performance.now());
 };
 
 async function connect(): Promise<{ snooze(): void; skip(): void }> {

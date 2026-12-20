@@ -31,6 +31,10 @@ version = "2"
 default-features = false
 features = ["native-tls"]
 
+# The "Take a break now" keyboard shortcut, registered from Rust; the windows get no access.
+[target.'cfg(windows)'.dependencies.tauri-plugin-global-shortcut]
+version = "2"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",

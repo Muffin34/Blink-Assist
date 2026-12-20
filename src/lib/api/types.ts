@@ -1,3 +1,8 @@
+import type { Outfit } from '../specs';
+import type { Voice } from '../voice';
+
+export type { Outfit, Voice };
+
 /** Field names match the Rust commands' camelCase JSON (src-tauri/src/commands.rs, settings.rs). */
 
 export type BreakOutcome = 'taken' | 'snoozed' | 'skipped' | 'missed';
@@ -47,6 +52,11 @@ export interface Settings {
   sounds: boolean;
   retention: Retention;
   welcomed: boolean;
+  voice: Voice;
+  breathing: boolean;
+  outfit: Outfit;
+  /** Global shortcut for "Take a break now", like "Ctrl+Alt+B"; empty for none. */
+  shortcut: string;
 }
 
 export interface SettingsView {
@@ -81,4 +91,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sounds: true,
   retention: '1y',
   welcomed: false,
+  voice: 'bestie',
+  breathing: false,
+  outfit: { frame: 'classic', beanie: false, scarf: false, shades: false, plant: false, cap: 'navy' },
+  shortcut: 'Ctrl+Alt+B',
 };

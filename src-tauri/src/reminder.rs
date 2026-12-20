@@ -19,7 +19,7 @@ use tauri::{
 
 use crate::engine::{Engine, Update};
 use crate::scheduler::{Config, Event, Outcome, State as SchedState, MIN};
-use crate::settings::SettingsState;
+use crate::settings::{Outfit, SettingsState, Voice};
 use crate::sounds::Cue;
 use crate::status;
 
@@ -64,6 +64,12 @@ pub struct CardState {
     pub snooze_minutes: u64,
     /// Day or night from the Appearance setting; `None` follows Windows.
     pub night: Option<bool>,
+    /// The words the card speaks in.
+    pub voice: Voice,
+    /// Whether to show the breathing ring.
+    pub breathing: bool,
+    /// What Specs wears.
+    pub outfit: Outfit,
 }
 
 /// The running card, if a break is on.
@@ -82,6 +88,9 @@ pub fn running(u: &Update) -> Option<CardState> {
             next_minutes: u.config.interval_ms.div_ceil(MIN),
             snooze_minutes: u.config.snooze_ms.div_ceil(MIN),
             night: None,
+            voice: Voice::default(),
+            breathing: false,
+            outfit: Outfit::default(),
         }),
         _ => None,
     }
@@ -105,6 +114,9 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         next_minutes: next.div_ceil(MIN),
         snooze_minutes: config.snooze_ms.div_ceil(MIN),
         night: None,
+        voice: Voice::default(),
+        breathing: false,
+        outfit: Outfit::default(),
     })
 }
 
@@ -258,6 +270,9 @@ fn with_look(app: &AppHandle, s: CardState) -> CardState {
     let settings = app.state::<SettingsState>().get();
     CardState {
         night: settings.night(status::local_ms_since_midnight()),
+        voice: settings.voice,
+        breathing: settings.breathing,
+        outfit: settings.outfit,
         ..s
     }
 }
@@ -524,13 +539,16 @@ mod tests {
             keys,
             [
                 "breakMs",
+                "breathing",
                 "nextMinutes",
                 "night",
                 "outcome",
+                "outfit",
                 "paused",
                 "phase",
                 "remainingMs",
-                "snoozeMinutes"
+                "snoozeMinutes",
+                "voice"
             ]
         );
         assert_eq!(json["phase"], "done");

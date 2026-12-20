@@ -59,6 +59,7 @@ mod recorder;
 mod reminder;
 pub mod scheduler;
 mod settings;
+mod shortcut;
 mod sounds;
 mod stats;
 mod status;
@@ -84,6 +85,8 @@ pub fn run() {
     // Updates come from the project's signed GitHub releases, fetched only when asked.
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(windows)]
+    let builder = builder.plugin(shortcut::plugin());
     builder
         .invoke_handler(tauri::generate_handler![
             commands::get_today,
@@ -110,6 +113,10 @@ pub fn run() {
             app.manage(settings::SettingsState::default());
             tray::create(app.handle())?;
             let history = open_history(app.handle());
+            if history.is_none() {
+                // Without a history file the defaults are in use, shortcut included.
+                let _ = shortcut::set(app.handle(), &settings::Settings::default().shortcut);
+            }
             app.manage(history::HistoryState(history.clone()));
             // Updates go to the tray and the card on the UI thread, in order (see ui.rs), and
             // to the history thread. Neither waits.
@@ -163,11 +170,15 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
                     welcomed: true,
                     ..r.settings
                 };
+                let _ = shortcut::set(&app, &settings.shortcut);
                 commands::apply_settings(&app, settings, true);
                 // SPEC.md 4: Start with Windows is on unless the user turns it off.
                 tray::set_autostart(&app, true);
                 let _ = app_window::show_welcome(&app);
             } else {
+                // A shortcut Windows refuses now (another app took it) just stays unregistered;
+                // choosing it again in Settings says why.
+                let _ = shortcut::set(&app, &r.settings.shortcut);
                 commands::apply_settings(&app, r.settings, false);
             }
         });
@@ -259,6 +270,8 @@ mod capability_tests {
         for name in ["app.json", "welcome.json", "reminder.json"] {
             for p in perms(&read(name)) {
                 assert!(!p.starts_with("updater:"), "{name}: {p}");
+                // The shortcut is registered from Rust only.
+                assert!(!p.starts_with("global-shortcut:"), "{name}: {p}");
             }
         }
         for p in perms(&welcome).iter().chain(perms(&reminder).iter()) {

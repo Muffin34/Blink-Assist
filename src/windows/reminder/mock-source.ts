@@ -1,4 +1,6 @@
 import type { CardState, Outcome } from './card';
+import { DEFAULT_OUTFIT } from '../../lib/specs';
+import { isVoice } from '../../lib/voice';
 
 /**
  * Browser stand-in for the scheduler (web mode and the preview build): a 20 s countdown that
@@ -13,6 +15,11 @@ export function startMock(onState: (s: CardState) => void) {
   // ?theme=night or ?theme=day stands in for the Appearance setting.
   const theme = new URLSearchParams(location.search).get('theme');
   const night = theme === 'night' ? true : theme === 'day' ? false : null;
+  // ?voice=calm and ?breathing stand in for those settings.
+  const params = new URLSearchParams(location.search);
+  const v = params.get('voice');
+  const voice = isVoice(v) ? v : 'bestie';
+  const breathing = params.has('breathing');
 
   const emit = (paused = false) =>
     onState({
@@ -24,6 +31,9 @@ export function startMock(onState: (s: CardState) => void) {
       nextMinutes: done === 'snoozed' ? 5 : 20,
       snoozeMinutes: 5,
       night,
+      voice,
+      breathing,
+      outfit: DEFAULT_OUTFIT,
     });
 
   const onInput = () => (lastInput = performance.now());

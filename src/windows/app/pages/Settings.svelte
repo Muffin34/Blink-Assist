@@ -12,9 +12,11 @@
   } from '../../../lib/api';
   import { tick } from 'svelte';
   import { app, restore, save } from '../store.svelte';
+  import { VOICES, type Voice } from '../../../lib/voice';
+  import { shortcutFrom } from '../../../lib/shortcut';
 
   type NumKey = keyof typeof LIMITS;
-  type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'sounds';
+  type BoolKey = 'pauseOnInput' | 'respectFullscreen' | 'sounds' | 'breathing';
 
   let errors = $state<Partial<Record<keyof Settings | 'general', string>>>({});
   let note = $state<Partial<Record<'defaults' | 'export' | 'delete' | 'startup', string>>>({});
@@ -125,6 +127,30 @@
       busy = false;
     }
   }
+
+  // The shortcut is recorded from the next key press with Ctrl or Alt held.
+  let recording = $state(false);
+  function startRecording() {
+    recording = true;
+    errors = { ...errors, shortcut: undefined };
+  }
+  function recordKey(e: KeyboardEvent) {
+    if (!recording) return;
+    if (e.key === 'Escape') {
+      recording = false;
+      return;
+    }
+    if (e.key === 'Tab') return;
+    e.preventDefault();
+    const sc = shortcutFrom(e);
+    if (sc) {
+      recording = false;
+      void commit('shortcut', { shortcut: sc });
+    } else if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
+      errors = { ...errors, shortcut: 'Hold Ctrl or Alt, then press a letter, a number or F1 to F12.' };
+    }
+  }
+  const voiceSample = $derived(VOICES.find((v) => v.id === s?.voice)?.sample ?? '');
 
   const appearances: { id: Appearance; label: string }[] = [
     { id: 'system', label: 'Match Windows' },
@@ -273,10 +299,43 @@
           {#if errors.nightStart}<p class="error" id="night-err">{errors.nightStart}</p>{/if}
         {/if}
         {@render toggleRow(s.sounds, 'Sounds', () => toggle('sounds'), 'A soft cue when it is time to look away, and when to look back')}
+        <div class="row">
+          <label for="voice">
+            Voice
+            <small>“{voiceSample}”</small>
+          </label>
+          <select id="voice" value={s.voice} onchange={(e) => commit('voice', { voice: e.currentTarget.value as Voice })}>
+            {#each VOICES as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
+          </select>
+        </div>
+        {@render toggleRow(s.breathing, 'Breathing guide', () => toggle('breathing'), 'A slow ring on the card: four seconds in, four out')}
 
         <h2>General</h2>
         {@render toggleRow(app.startWithWindows, 'Start with Windows', startup)}
         {#if note.startup}<p class="error">{note.startup}</p>{/if}
+        <div class="row">
+          <span class="label" id="shortcut-l">
+            Take a break now
+            <small>{s.shortcut ? 'A keyboard shortcut that works in any app' : 'No shortcut. The tray menu still has it.'}</small>
+          </span>
+          <div class="field">
+            <button
+              type="button"
+              class="btn keys"
+              aria-labelledby="shortcut-l shortcut-v"
+              aria-describedby={errors.shortcut ? 'shortcut-err' : undefined}
+              onclick={startRecording}
+              onkeydown={recordKey}
+              onblur={() => (recording = false)}
+            >
+              <span id="shortcut-v">{recording ? 'Press keys…' : s.shortcut || 'Set shortcut'}</span>
+            </button>
+            {#if s.shortcut && !recording}
+              <button type="button" class="btn quiet" onclick={() => commit('shortcut', { shortcut: '' })}>Turn off</button>
+            {/if}
+          </div>
+        </div>
+        {#if errors.shortcut}<p class="error" id="shortcut-err" role="status">{errors.shortcut}</p>{/if}
         <div class="row">
           <span class="label">
             Version {__APP_VERSION__}
@@ -489,6 +548,15 @@
   }
   .btn.danger {
     color: var(--danger);
+  }
+  .btn.quiet {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  .btn.keys {
+    min-width: 96px;
+    font-variant-numeric: tabular-nums;
   }
   .btn.primary {
     background: var(--accent-strong);

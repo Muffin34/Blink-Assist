@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, LIMITS } from './types';
+import { isShortcut } from '../shortcut';
 import type { BreakOutcome, DaySummary, Settings, SettingsView, TimelineBreak, TodaySummary, UpdateInfo } from './types';
 
 /**
@@ -78,6 +79,7 @@ function validate(s: Settings): void {
   }
   const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!hhmm.test(s.nightStart) || !hhmm.test(s.nightEnd)) throw new Error('Night hours must be times like 19:00');
+  if (!isShortcut(s.shortcut)) throw new Error("That shortcut can't be used. Try Ctrl+Alt and a letter.");
 }
 
 function apply(s: Settings): Settings {

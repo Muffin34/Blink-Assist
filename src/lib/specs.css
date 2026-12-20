@@ -1,0 +1,25 @@
+/* Specs' animations (src/lib/specs.ts). Each is small, and all stop under reduced motion. */
+.specs { display: block; overflow: visible; }
+.specs .sp-bob { animation: sp-bob 2.6s ease-in-out infinite; }
+.specs .sp-blink { transform-box: fill-box; transform-origin: center; animation: sp-blink 4.4s ease-in-out infinite; }
+.specs--away .sp-glance { animation: sp-glance 5s ease-in-out infinite; }
+.specs--away .sp-arm-r { transform-origin: 92px 70px; animation: sp-point 1.6s ease-in-out infinite; }
+.specs--hello .sp-arm-r { transform-origin: 92px 70px; animation: sp-wave 0.42s ease-in-out 6 alternate; }
+.specs--done .sp-jump { animation: sp-jump 0.55s cubic-bezier(0.3, 0.7, 0.4, 1) 3; }
+.specs--done .sp-party { transform-origin: 60px 60px; animation: sp-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.specs--skip .sp-bob { animation-duration: 3.6s; }
+.specs--snooze .sp-zzz, .specs--snooze .sp-bob { animation: sp-drift 3s ease-in-out infinite; }
+
+@keyframes sp-bob { 50% { transform: translateY(-2px); } }
+@keyframes sp-blink { 0%, 91%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.08); } }
+/* Looks far away, then sneaks a glance back at you. */
+@keyframes sp-glance { 0%, 62%, 100% { transform: none; } 70%, 86% { transform: translate(-6px, 2px); } }
+@keyframes sp-point { 50% { transform: rotate(-8deg); } }
+@keyframes sp-wave { from { transform: rotate(-12deg); } to { transform: rotate(14deg); } }
+@keyframes sp-jump { 40% { transform: translateY(-7px); } }
+@keyframes sp-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sp-drift { 50% { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .specs, .specs * { animation: none !important; }
+}

@@ -153,11 +153,19 @@ pub async fn get_settings(app: AppHandle) -> SettingsView {
 #[tauri::command]
 pub async fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
     settings.validate()?;
+    let old = app.state::<SettingsState>().get();
     // Whether the Welcome was seen is only changed by finishing it.
     let settings = Settings {
-        welcomed: app.state::<SettingsState>().get().welcomed,
+        welcomed: old.welcomed,
         ..settings
     };
+    // A new shortcut must be taken by Windows before it is saved; otherwise the old one stays.
+    if settings.shortcut != old.shortcut {
+        if let Err(e) = crate::shortcut::set(&app, &settings.shortcut) {
+            let _ = crate::shortcut::set(&app, &old.shortcut);
+            return Err(e);
+        }
+    }
     apply_settings(&app, settings.clone(), true);
     Ok(settings)
 }

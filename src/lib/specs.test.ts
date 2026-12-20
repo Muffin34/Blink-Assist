@@ -7,7 +7,8 @@ describe('Specs', () => {
   it('draws every mood as one svg with no inline styles', () => {
     for (const mood of MOODS) {
       const svg = specsSvg({ mood });
-      expect(svg.startsWith('<svg class="specs specs--' + mood)).toBe(true);
+      // The namespace lets it load as an image too (the Wrapped card).
+      expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" class="specs specs--' + mood)).toBe(true);
       expect(svg.endsWith('</svg>')).toBe(true);
       expect(svg).not.toMatch(/style=/);
       expect(svg).not.toMatch(/NaN|undefined/);

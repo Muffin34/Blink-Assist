@@ -6,11 +6,13 @@
   import History from './pages/History.svelte';
   import Settings from './pages/Settings.svelte';
   import Welcome from './pages/Welcome.svelte';
+  import SpecsPage from './pages/Specs.svelte';
 
-  type Page = 'today' | 'history' | 'settings';
+  type Page = 'today' | 'history' | 'specs' | 'settings';
   const pages: { id: Page; label: string }[] = [
     { id: 'today', label: 'Today' },
     { id: 'history', label: 'History' },
+    { id: 'specs', label: 'Specs' },
     { id: 'settings', label: 'Settings' },
   ];
 
@@ -146,6 +148,17 @@
                 fill="currentColor"
               /><rect x="11.4" y="2" width="2.6" height="12" rx="1" fill="currentColor" /></svg
             >
+          {:else if p.id === 'specs'}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
+              ><circle cx="4.6" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.4" /><circle
+                cx="11.4"
+                cy="9"
+                r="3"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              /><path d="M7.4 8.6q0.6-0.8 1.2 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg
+            >
           {:else}
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
               ><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3" /><path
@@ -163,7 +176,7 @@
     </nav>
 
     <main>
-      {#if page === 'today'}<Today />{:else if page === 'history'}<History />{:else}<Settings />{/if}
+      {#if page === 'today'}<Today openSpecs={() => (page = 'specs')} />{:else if page === 'history'}<History />{:else if page === 'specs'}<SpecsPage />{:else}<Settings />{/if}
     </main>
   </div>
 </div>

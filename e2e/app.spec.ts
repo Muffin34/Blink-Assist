@@ -178,3 +178,65 @@ test('checking for updates happens only on click and says what it found', async 
   await page.getByRole('button', { name: 'Check for updates' }).click();
   await expect(page.getByText('You have the latest version.')).toBeVisible();
 });
+
+test('Specs greets you on Today with a streak flame', async ({ page }) => {
+  await page.goto(APP);
+  await expect(page.locator('.hello svg.specs')).toBeVisible();
+  await expect(page.locator('.bubble')).toContainText('4-day streak');
+  await expect(page.getByRole('img', { name: 'Streak, kept by this week\u2019s free miss' })).toBeVisible();
+});
+
+test('the Specs page dresses him up with what is unlocked, and shows badges', async ({ page }) => {
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Specs', level: 1 })).toBeVisible();
+  // A 9-day best streak: the beanie is unlocked, the scarf is not.
+  const beanie = page.getByRole('button', { name: /^Beanie/ });
+  await expect(beanie).toHaveAttribute('aria-pressed', 'false');
+  await beanie.click();
+  await expect(beanie).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Scarf/ })).toBeDisabled();
+  await expect(page.getByRole('img', { name: 'Specs, wearing your picks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Badges 7 of 14/ })).toBeVisible();
+  await noStyleAttributes(page);
+  // The beanie is saved, so the card would show it too.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Beanie/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('last week, wrapped, can be saved as an image', async ({ page }) => {
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await page.getByRole('button', { name: 'Last week, wrapped' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Your week, wrapped' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('24 min spent looking away');
+  await noStyleAttributes(page);
+  await dialog.getByRole('button', { name: 'Save image' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Saved as blink-assist-wrapped.png.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('voice, breathing guide and the break shortcut are settings', async ({ page }) => {
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByLabel('Voice')).toHaveValue('bestie');
+  await page.getByLabel('Voice').selectOption('unhinged');
+  await expect(page.getByText('\u201cScreen jail break. Go go go.\u201d')).toBeVisible();
+  const breathing = page.getByRole('switch', { name: 'Breathing guide' });
+  await breathing.click();
+  await expect(breathing).toHaveAttribute('aria-checked', 'true');
+
+  const keys = page.getByRole('button', { name: /Take a break now/ });
+  await expect(keys).toContainText('Ctrl+Alt+B');
+  await keys.click();
+  await expect(keys).toContainText('Press keys');
+  await page.keyboard.press('Shift+K');
+  await expect(page.getByText('Hold Ctrl or Alt')).toBeVisible();
+  await page.keyboard.press('Control+Alt+K');
+  await expect(keys).toContainText('Ctrl+Alt+K');
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(keys).toContainText('Set shortcut');
+});

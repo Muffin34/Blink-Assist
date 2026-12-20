@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::app_window;
 use crate::engine::Engine;
 use crate::history::{self, HistoryState};
+use crate::progress;
 use crate::scheduler::MIN;
 use crate::settings::{Settings, SettingsState};
 use crate::stats::{self, BreakRec, DayTotals, SpanRec};
@@ -36,8 +37,37 @@ pub struct TodaySummary {
     /// Stretches of screen time as [start, end] minutes since local midnight.
     pub spans: Vec<[u32; 2]>,
     pub breaks: Vec<TimelineBreak>,
-    /// Good days in a row (three in four breaks taken).
+    /// Good days in a row (three in four breaks taken, one free miss a week).
     pub streak_days: u32,
+}
+
+/// Streak and badges for the Specs page and the Today flame.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressView {
+    pub streak: progress::Streak,
+    /// Earned badges, in the order the Specs page shows them.
+    pub badges: Vec<&'static str>,
+    pub total_taken: u32,
+}
+
+/// Last week (Monday to Sunday) for the Wrapped card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrappedView {
+    /// How many days ago that Monday was.
+    pub starts_days_ago: u32,
+    pub taken: u32,
+    pub due: u32,
+    /// Days with at least 3 breaks due and three in four taken.
+    pub good_days: u32,
+    /// Time spent looking away: breaks taken times the break length.
+    pub rest_minutes: u32,
+    pub screen_minutes: u32,
+    /// The longest streak up to the end of that week.
+    pub best_streak: u32,
+    /// The local hour with the most screen time, or none if there was none.
+    pub peak_hour: Option<u8>,
 }
 
 /// One day on the History page.
@@ -76,8 +106,79 @@ pub async fn get_today(app: AppHandle) -> TodaySummary {
     };
     let (day_start, breaks, spans) = h.today_rows(wall, since);
     let totals = stats::day_totals(day_start, day_start + stats::DAY_MS, &breaks, &spans);
-    let streak = stats::streak(&h.days(wall, since, MAX_DAYS as usize));
+    let (days, wd) = h.days_with_weekdays(wall, since, MAX_DAYS as usize);
+    let streak = progress::streak(&days, &wd).current;
     today(&totals, next, day_start, &breaks, &spans, streak)
+}
+
+#[tauri::command]
+pub async fn get_progress(app: AppHandle) -> ProgressView {
+    let Some(h) = hist(&app) else {
+        return progress_view(&[], &[]);
+    };
+    let (wall, since) = now();
+    let (days, wd) = h.days_with_weekdays(wall, since, MAX_DAYS as usize);
+    progress_view(&days, &wd)
+}
+
+fn progress_view(days: &[DayTotals], wd: &[progress::Weekday]) -> ProgressView {
+    let streak = progress::streak(days, wd);
+    ProgressView {
+        streak,
+        badges: progress::badges(days, wd, streak.best),
+        total_taken: days.iter().map(|d| d.taken).sum(),
+    }
+}
+
+#[tauri::command]
+pub async fn get_wrapped(app: AppHandle) -> WrappedView {
+    let break_sec = app.state::<SettingsState>().get().break_sec;
+    let Some(h) = hist(&app) else {
+        return wrapped(&[], &[], [0; 24], break_sec);
+    };
+    let (wall, since) = now();
+    let n = MAX_DAYS as usize;
+    let (days, wd) = h.days_with_weekdays(wall, since, n);
+    let end = last_week_end(&wd);
+    let hours = h.screen_by_hour(wall, since, n, end.saturating_sub(7)..end);
+    wrapped(&days, &wd, hours, break_sec)
+}
+
+/// The index just after last Sunday: the end of the last full week.
+fn last_week_end(wd: &[progress::Weekday]) -> usize {
+    let today = wd.last().copied().unwrap_or(0);
+    wd.len().saturating_sub(usize::from(today) + 1)
+}
+
+fn wrapped(
+    days: &[DayTotals],
+    wd: &[progress::Weekday],
+    hours: [u64; 24],
+    break_sec: u32,
+) -> WrappedView {
+    let end = last_week_end(wd);
+    let start = end.saturating_sub(7);
+    let week = days.get(start..end).unwrap_or(&[]);
+    let taken: u32 = week.iter().map(|d| d.taken).sum();
+    let peak = hours
+        .iter()
+        .enumerate()
+        .max_by_key(|&(i, ms)| (*ms, std::cmp::Reverse(i)))
+        .filter(|&(_, ms)| *ms > 0)
+        .map(|(i, _)| i as u8);
+    WrappedView {
+        starts_days_ago: (days.len() - start).saturating_sub(1) as u32,
+        taken,
+        due: week.iter().map(|d| d.due).sum(),
+        good_days: week
+            .iter()
+            .filter(|d| d.due >= progress::MIN_DUE && d.is_good())
+            .count() as u32,
+        rest_minutes: (u64::from(taken) * u64::from(break_sec)).div_ceil(60) as u32,
+        screen_minutes: week.iter().map(|d| d.screen_minutes()).sum(),
+        best_streak: progress::streak(&days[..end.min(days.len())], &wd[..end.min(wd.len())]).best,
+        peak_hour: peak,
+    }
 }
 
 fn today(
@@ -237,11 +338,62 @@ pub async fn export_csv(app: AppHandle) -> Result<Option<String>, String> {
     ))
 }
 
+/// The largest image the Wrapped card may save; its PNG is a few hundred KB.
+const IMAGE_MAX: usize = 8 * 1024 * 1024;
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Whether bytes are a PNG of an allowed size: the only thing `save_image` writes.
+pub fn is_png(bytes: &[u8]) -> bool {
+    bytes.len() <= IMAGE_MAX && bytes.len() > PNG_MAGIC.len() && bytes.starts_with(PNG_MAGIC)
+}
+
+/// Saves the Wrapped image the window drew, as a PNG, where the user picks. `Ok(None)` when
+/// the user cancels. The bytes arrive raw, and anything but a PNG is refused.
+#[tauri::command]
+pub async fn save_image(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("That image couldn't be saved.".into());
+    };
+    if !is_png(bytes) {
+        return Err("That image couldn't be saved.".into());
+    }
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Save your week")
+        .add_filter("PNG image", &["png"])
+        .set_file_name("blink-assist-wrapped.png")
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes)
+        .map_err(|_| "The image couldn't be saved there. Try another folder.".to_string())?;
+    Ok(Some(
+        path.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    ))
+}
+
 /// Deletes all breaks and screen time. The window asks the user to confirm first.
 #[tauri::command]
 pub async fn delete_history(app: AppHandle) -> Result<(), String> {
     let h = hist(&app).ok_or("History isn't available on this PC.")?;
     if h.delete_all() {
+        // Streaks and badges start over, so Specs takes off what they unlocked.
+        let s = app.state::<SettingsState>().get();
+        if s.outfit != crate::settings::Outfit::default() {
+            let settings = Settings {
+                outfit: crate::settings::Outfit::default(),
+                ..s
+            };
+            apply_settings(&app, settings, true);
+        }
         Ok(())
     } else {
         Err("History couldn't be deleted. Try again.".into())
@@ -347,5 +499,68 @@ mod tests {
     fn day_summaries_use_the_frontend_names() {
         let json = serde_json::to_value(day_summary(&DayTotals::default())).unwrap();
         assert!(json.get("screenMinutes").is_some());
+    }
+
+    fn day(taken: u32, due: u32) -> DayTotals {
+        DayTotals {
+            taken,
+            due,
+            screen_ms: 60 * MIN,
+            ..DayTotals::default()
+        }
+    }
+
+    #[test]
+    fn only_png_images_are_saved() {
+        let mut png = PNG_MAGIC.to_vec();
+        png.extend_from_slice(&[0; 32]);
+        assert!(is_png(&png));
+        assert!(!is_png(PNG_MAGIC));
+        assert!(!is_png(b"GIF89a................"));
+        assert!(!is_png(b"<svg onload=alert(1)>"));
+        let mut huge = png.clone();
+        huge.resize(IMAGE_MAX + 1, 0);
+        assert!(!is_png(&huge));
+    }
+
+    #[test]
+    fn wrapped_covers_last_monday_to_sunday() {
+        // Ten days ending on a Wednesday: last week is days 0..7, this week 7..10.
+        let mut days = vec![day(0, 0); 10];
+        for d in &mut days[0..7] {
+            *d = day(4, 4);
+        }
+        days[2] = day(1, 4);
+        days[8] = day(9, 9); // this week, not in last week
+        let wd = progress::weekdays(10, 2);
+        assert_eq!((wd[0], wd[7]), (0, 0));
+        let mut hours = [0; 24];
+        hours[10] = 5;
+        hours[15] = 5;
+        let w = wrapped(&days, &wd, hours, 20);
+        assert_eq!(w.starts_days_ago, 9);
+        assert_eq!((w.taken, w.due, w.good_days), (25, 28, 6));
+        assert_eq!(w.rest_minutes, 9); // 25 x 20 s = 8 min 20 s, rounded up
+        assert_eq!(w.screen_minutes, 7 * 60);
+        assert_eq!(w.best_streak, 6);
+        assert_eq!(w.peak_hour, Some(10));
+    }
+
+    #[test]
+    fn wrapped_and_progress_are_empty_without_history() {
+        let w = wrapped(&[], &[], [0; 24], 20);
+        assert_eq!(
+            (w.taken, w.due, w.rest_minutes, w.peak_hour),
+            (0, 0, 0, None)
+        );
+        let p = progress_view(&[], &[]);
+        assert_eq!(p.streak, progress::Streak::default());
+        assert!(p.badges.is_empty());
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["streak"]["bandaged"], false);
+        assert!(v.get("totalTaken").is_some());
+        let v = serde_json::to_value(&w).unwrap();
+        assert!(v.get("peakHour").unwrap().is_null());
+        assert!(v.get("startsDaysAgo").is_some());
     }
 }

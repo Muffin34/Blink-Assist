@@ -289,6 +289,36 @@ impl History {
         stats::per_day(&starts, &breaks, &spans)
     }
 
+    /// The last `n` local days, oldest first, with each one's weekday (Monday 0).
+    pub fn days_with_weekdays(
+        &self,
+        wall: u64,
+        ms_since_midnight: u64,
+        n: usize,
+    ) -> (Vec<DayTotals>, Vec<crate::progress::Weekday>) {
+        let days = self.days(wall, ms_since_midnight, n);
+        let today = crate::progress::weekday_at(wall, crate::status::local_offset_ms(wall));
+        let wd = crate::progress::weekdays(days.len(), today);
+        (days, wd)
+    }
+
+    /// Screen time per local hour over the days `range` of the last `n` days (oldest first).
+    pub fn screen_by_hour(
+        &self,
+        wall: u64,
+        ms_since_midnight: u64,
+        n: usize,
+        range: std::ops::Range<usize>,
+    ) -> [u64; 24] {
+        let today = day_bounds(wall, ms_since_midnight).0;
+        let starts = day_starts(today, n, crate::status::local_offset_ms);
+        let Some(starts) = starts.get(range.start..=range.end) else {
+            return [0; 24];
+        };
+        let (_, spans) = rows(&self.shared, starts[0], starts[starts.len() - 1]);
+        stats::screen_by_hour(starts, &spans)
+    }
+
     /// Saves the settings (and prunes now if the retention got shorter). Never blocks.
     pub fn save_settings(&self, s: Settings) {
         let _ = lock(&self.tx).send(Msg::SaveSettings(s));

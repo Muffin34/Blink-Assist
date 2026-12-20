@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, LIMITS } from './types';
 import { isShortcut } from '../shortcut';
-import type { BreakOutcome, DaySummary, Settings, SettingsView, TimelineBreak, TodaySummary, UpdateInfo } from './types';
+import type { BreakOutcome, DaySummary, Progress, Settings, SettingsView, TimelineBreak, TodaySummary, UpdateInfo, Wrapped } from './types';
 
 /**
  * In-browser stand-in for the Rust backend, used by `npm run dev:web`, the browser preview
@@ -124,11 +124,32 @@ export const mock = {
   },
   async deleteHistory(): Promise<void> {
     empty = true;
+    apply({ ...settings, outfit: DEFAULT_SETTINGS.outfit });
   },
   async finishWelcome(): Promise<void> {
     apply({ ...settings, welcomed: true });
   },
   async takeBreakNow(): Promise<void> {},
+  async getProgress(): Promise<Progress> {
+    if (empty) return { streak: { current: 0, best: 0, bandaged: false }, badges: [], totalTaken: 0 };
+    return {
+      streak: { current: 4, best: 9, bandaged: true },
+      badges: ['first-blink', 'warming-up', 'week-one', 'night-owl', 'comeback', 'weekend-warrior', 'hundred-club'],
+      totalTaken: 412,
+    };
+  },
+  async getWrapped(): Promise<Wrapped> {
+    // Last full week: the Monday before this week's Monday.
+    const startsDaysAgo = ((new Date().getDay() + 6) % 7) + 7;
+    if (empty) {
+      return { startsDaysAgo, taken: 0, due: 0, goodDays: 0, restMinutes: 0, screenMinutes: 0, bestStreak: 0, peakHour: null };
+    }
+    return { startsDaysAgo, taken: 71, due: 84, goodDays: 5, restMinutes: 24, screenMinutes: 2210, bestStreak: 9, peakHour: 15 };
+  },
+  async saveImage(png: Uint8Array): Promise<string | null> {
+    if (png.length < 8) throw new Error("That image couldn't be saved.");
+    return 'blink-assist-wrapped.png';
+  },
   async checkForUpdate(): Promise<UpdateInfo | null> {
     return null;
   },

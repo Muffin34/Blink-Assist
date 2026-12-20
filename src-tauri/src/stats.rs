@@ -25,6 +25,12 @@ pub struct DayTotals {
     pub due: u32,
     pub screen_ms: u64,
     pub longest_stretch_ms: u64,
+    /// Breaks skipped with the Skip button.
+    pub skipped: u32,
+    /// Breaks taken that were due at 22:00 or later (local time).
+    pub late_taken: u32,
+    /// Breaks taken that were due before 08:00.
+    pub early_taken: u32,
 }
 
 impl DayTotals {
@@ -50,8 +56,18 @@ pub fn day_totals(
             BreakOutcome::Taken => {
                 totals.taken += 1;
                 totals.due += 1;
+                let minute = (b.due_at - day_start) / MIN;
+                if minute >= 22 * 60 {
+                    totals.late_taken += 1;
+                } else if minute < 8 * 60 {
+                    totals.early_taken += 1;
+                }
             }
-            BreakOutcome::Skipped | BreakOutcome::Missed => totals.due += 1,
+            BreakOutcome::Skipped => {
+                totals.due += 1;
+                totals.skipped += 1;
+            }
+            BreakOutcome::Missed => totals.due += 1,
             BreakOutcome::Snoozed => {}
         }
     }
@@ -82,6 +98,30 @@ pub fn day_totals(
 }
 
 pub const DAY_MS: u64 = 24 * 60 * MIN;
+const HOUR_MS: u64 = 60 * MIN;
+
+/// Screen time in each local hour of the day, summed over the days between consecutive
+/// `starts`. A 25-hour day's extra hour is counted in the last one.
+pub fn screen_by_hour(starts: &[u64], spans: &[SpanRec]) -> [u64; 24] {
+    let mut hours = [0u64; 24];
+    for w in starts.windows(2) {
+        let (start, end) = (w[0], w[1]);
+        for s in spans {
+            let (mut a, b) = (s.start.max(start), s.end.min(end));
+            while a < b {
+                let h = ((a - start) / HOUR_MS).min(23);
+                let hour_end = if h == 23 {
+                    b
+                } else {
+                    (start + (h + 1) * HOUR_MS).min(b)
+                };
+                hours[h as usize] += hour_end - a;
+                a = hour_end;
+            }
+        }
+    }
+    hours
+}
 
 impl DayTotals {
     /// A good day for the eyes: three in four breaks taken, or better (SPEC.md 4).
@@ -107,24 +147,6 @@ pub fn per_day(starts: &[u64], breaks: &[BreakRec], spans: &[SpanRec]) -> Vec<Da
             day_totals(start, end, &breaks[lo..hi], &spans[first..last.max(first)])
         })
         .collect()
-}
-
-/// Good days in a row, counting back from the last day. Days without any breaks due (a
-/// weekend away) neither count nor end the streak, and today only counts once it is good,
-/// since it is not over yet.
-pub fn streak(days: &[DayTotals]) -> u32 {
-    let mut n = 0;
-    for (i, d) in days.iter().rev().enumerate() {
-        if d.due == 0 {
-            continue;
-        }
-        if d.is_good() {
-            n += 1;
-        } else if i > 0 {
-            break;
-        }
-    }
-    n
 }
 
 #[cfg(test)]
@@ -200,6 +222,49 @@ mod tests {
         assert_eq!(t, DayTotals::default());
     }
 
+    #[test]
+    fn skips_and_late_and_early_breaks_are_counted() {
+        let t = day_totals(
+            D0,
+            D0 + DAY,
+            &[
+                b(7 * 60 + 59, BreakOutcome::Taken),
+                b(8 * 60, BreakOutcome::Taken),
+                b(12 * 60, BreakOutcome::Skipped),
+                b(13 * 60, BreakOutcome::Missed),
+                b(22 * 60, BreakOutcome::Taken),
+                b(23 * 60, BreakOutcome::Skipped),
+            ],
+            &[],
+        );
+        assert_eq!((t.taken, t.due, t.skipped), (3, 6, 2));
+        assert_eq!((t.early_taken, t.late_taken), (1, 1));
+    }
+
+    #[test]
+    fn screen_time_is_split_into_hours() {
+        let spans = [
+            SpanRec {
+                start: D0 + 9 * 60 * MIN + 30 * MIN,
+                end: D0 + 11 * 60 * MIN,
+            },
+            SpanRec {
+                start: D0 + DAY + 9 * 60 * MIN,
+                end: D0 + DAY + 9 * 60 * MIN + 10 * MIN,
+            },
+            // Runs past the last midnight: only the part inside the days counts.
+            SpanRec {
+                start: D0 + 2 * DAY - 5 * MIN,
+                end: D0 + 2 * DAY + 60 * MIN,
+            },
+        ];
+        let h = screen_by_hour(&[D0, D0 + DAY, D0 + 2 * DAY], &spans);
+        assert_eq!(h[9], 40 * MIN);
+        assert_eq!(h[10], 60 * MIN);
+        assert_eq!(h[23], 5 * MIN);
+        assert_eq!(h.iter().sum::<u64>(), 105 * MIN);
+    }
+
     fn totals(taken: u32, due: u32) -> DayTotals {
         DayTotals {
             taken,
@@ -213,22 +278,6 @@ mod tests {
         assert!(totals(3, 4).is_good());
         assert!(!totals(2, 4).is_good());
         assert!(!totals(0, 0).is_good());
-    }
-
-    #[test]
-    fn the_streak_skips_empty_days_and_waits_for_today() {
-        let days = [
-            totals(4, 4),
-            totals(1, 4),
-            totals(4, 4),
-            totals(0, 0),
-            totals(3, 4),
-            totals(0, 2),
-        ];
-        // Today (0 of 2 so far) does not end it; the weekend is skipped; the bad day ends it.
-        assert_eq!(streak(&days), 2);
-        assert_eq!(streak(&[totals(4, 4)]), 1);
-        assert_eq!(streak(&[]), 0);
     }
 
     #[test]

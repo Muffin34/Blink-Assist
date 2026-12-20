@@ -168,7 +168,7 @@ export function specsSvg(opts: SpecsOptions): string {
     : 'aria-hidden="true"';
 
   const parts: string[] = [];
-  parts.push(`<svg class="specs specs--${opts.mood}" ${a11y} width="${size}" height="${size}" viewBox="0 0 120 120">`);
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" class="specs specs--${opts.mood}" ${a11y} width="${size}" height="${size}" viewBox="0 0 120 120">`);
   if (o.plant) parts.push(plant(opts.plantStage ?? 0));
   parts.push('<g class="sp-bob"><g class="sp-jump">');
   // Feet, tuft, body.

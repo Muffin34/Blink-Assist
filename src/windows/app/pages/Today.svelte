@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { getHistory, getToday, type DaySummary, type TodaySummary } from '../../../lib/api';
+  import { getHistory, getProgress, getToday, type DaySummary, type Progress, type TodaySummary } from '../../../lib/api';
+  import { DEFAULT_OUTFIT, isNightcapHour, plantStage } from '../../../lib/specs';
+  import { onlyUnlocked } from '../../../lib/progress';
+  import { greeting } from '../../../lib/voice';
+  import Mascot from '../components/Mascot.svelte';
+  import Flame from '../components/Flame.svelte';
+  import WrappedDialog from '../components/WrappedDialog.svelte';
+
+  let { openSpecs }: { openSpecs?: () => void } = $props();
+  let progress = $state<Progress | null>(null);
+  let showWrapped = $state(false);
   import { formatDuration } from '../../../lib/format';
   import { thisWeek } from '../../../lib/days';
   import { hourLabel, timelineRange } from '../../../lib/timeline';
@@ -14,10 +24,11 @@
 
   const load = () => {
     now = new Date();
-    Promise.all([getToday(), getHistory(7)]).then(
-      ([t, w]) => {
+    Promise.all([getToday(), getHistory(7), getProgress()]).then(
+      ([t, w, p]) => {
         today = t;
         week = w;
+        progress = p;
         failed = false;
       },
       () => (failed = true),
@@ -31,6 +42,24 @@
     return () => clearInterval(timer);
   });
 
+  const voice = $derived(app.settings?.voice ?? 'bestie');
+  const outfit = $derived(
+    onlyUnlocked(app.settings?.outfit ?? DEFAULT_OUTFIT, progress?.streak.best ?? 0, new Set(progress?.badges ?? [])),
+  );
+  const line = $derived(
+    today
+      ? greeting(voice, {
+          hour: now.getHours(),
+          taken: today.breaksTaken,
+          due: today.breaksDue,
+          streak: today.streakDays,
+          fresh: (progress?.totalTaken ?? 0) === 0 && today.breaksDue === 0,
+        })
+      : '',
+  );
+  const happy = $derived(!!today && today.breaksDue >= 3 && today.breaksTaken === today.breaksDue);
+  // Wrapped is announced on Mondays; the Specs page has it any day.
+  const monday = $derived(now.getDay() === 1);
   const date = $derived(now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
   const nowMin = $derived(now.getHours() * 60 + now.getMinutes());
 
@@ -64,6 +93,24 @@
       <p class="next">Next break in <strong>{formatDuration(today.nextBreakInMinutes)}</strong></p>
     {/if}
   </div>
+
+  {#if today}
+    <div class="hello">
+      <Mascot
+        mood={happy ? 'proud' : 'hello'}
+        {outfit}
+        size={64}
+        nightcap={isNightcapHour(now.getHours())}
+        plantStage={plantStage(today.streakDays)}
+      />
+      <p class="bubble">{line}</p>
+      {#if monday && openSpecs}
+        <button type="button" class="wrapped-btn" onclick={() => (showWrapped = true)}>
+          Your week, wrapped
+        </button>
+      {/if}
+    </div>
+  {/if}
 
   {#if failed}
     <p class="empty">Today's numbers couldn't be loaded. Close this window and open it again from the tray.</p>
@@ -131,7 +178,10 @@
         <div><dt>longest stretch without a break</dt><dd>{formatDuration(today.longestStretchMinutes)}</dd></div>
         <div>
           <dt>streak of good days</dt>
-          <dd>{today.streakDays} {today.streakDays === 1 ? 'day' : 'days'}</dd>
+          <dd class="streak">
+            <Flame lit={today.streakDays > 0} bandaged={progress?.streak.bandaged ?? false} />
+            {today.streakDays} {today.streakDays === 1 ? 'day' : 'days'}
+          </dd>
         </div>
       </dl>
     {/if}
@@ -158,7 +208,55 @@
   {/if}
 </section>
 
+{#if showWrapped}<WrappedDialog onclose={() => (showWrapped = false)} />{/if}
+
 <style>
+  .hello {
+    margin-top: 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .bubble {
+    position: relative;
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--side);
+    font-size: 14px;
+    line-height: 1.4;
+    max-width: 52ch;
+  }
+  .bubble::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    border-radius: 3px;
+    background: var(--side);
+    transform: rotate(45deg);
+  }
+  .wrapped-btn {
+    margin-left: auto;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: none;
+    background: var(--sun);
+    color: #3b2508;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .streak {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .head {
     display: flex;
     justify-content: space-between;

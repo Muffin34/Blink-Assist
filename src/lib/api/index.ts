@@ -1,5 +1,5 @@
 import { isTauri } from '../platform';
-import type { DaySummary, Settings, SettingsView, TodaySummary, UpdateInfo } from './types';
+import type { DaySummary, Progress, Settings, SettingsView, TodaySummary, UpdateInfo, Wrapped } from './types';
 
 export { isTauri };
 export type * from './types';
@@ -67,6 +67,26 @@ export async function installUpdate(): Promise<void> {
 
 export async function finishWelcome(): Promise<void> {
   return isTauri() ? invoke('finish_welcome') : (await mock()).finishWelcome();
+}
+
+/** Streak and badges, worked out from the history. */
+export async function getProgress(): Promise<Progress> {
+  return isTauri() ? invoke('get_progress') : (await mock()).getProgress();
+}
+
+/** Last week, Monday to Sunday. */
+export async function getWrapped(): Promise<Wrapped> {
+  return isTauri() ? invoke('get_wrapped') : (await mock()).getWrapped();
+}
+
+/** Opens the save dialog for a PNG. Resolves to the saved file's name, or null if cancelled. */
+export async function saveImage(png: Uint8Array): Promise<string | null> {
+  if (isTauri()) {
+    const core = await import('@tauri-apps/api/core');
+    // Sent as raw bytes, not a JSON array of numbers.
+    return core.invoke<string | null>('save_image', png);
+  }
+  return (await mock()).saveImage(png);
 }
 
 export async function takeBreakNow(): Promise<void> {

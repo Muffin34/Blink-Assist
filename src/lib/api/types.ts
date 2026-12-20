@@ -28,6 +28,34 @@ export interface TodaySummary {
   streakDays: number;
 }
 
+/** Streaks for the Today flame and the Specs page. */
+export interface Streak {
+  current: number;
+  best: number;
+  /** This week's free miss kept the current streak going. */
+  bandaged: boolean;
+}
+
+export interface Progress {
+  streak: Streak;
+  /** Earned badge ids, in the order the Specs page shows them. */
+  badges: string[];
+  totalTaken: number;
+}
+
+/** Last week, Monday to Sunday, for the Wrapped card. */
+export interface Wrapped {
+  startsDaysAgo: number;
+  taken: number;
+  due: number;
+  goodDays: number;
+  restMinutes: number;
+  screenMinutes: number;
+  bestStreak: number;
+  /** The local hour with the most screen time; null when there was none. */
+  peakHour: number | null;
+}
+
 /** One day on the History page. */
 export interface DaySummary {
   taken: number;

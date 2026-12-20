@@ -1,0 +1,50 @@
+# Temporary experiment: can a normal process see another app's "keep the display on" request?
+name: Probe presence signals
+on:
+  push:
+    paths: ['.github/workflows/probe-presence.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $src = @'
+          using System; using System.Runtime.InteropServices;
+          public static class P {
+            [DllImport("powrprof.dll")] public static extern uint CallNtPowerInformation(int level, IntPtr inBuf, uint inLen, out uint outBuf, uint outLen);
+            public static uint State() { uint v; uint r = CallNtPowerInformation(16, IntPtr.Zero, 0, out v, 4); return r == 0 ? v : 0xFFFFFFFF; }
+          }
+          '@
+          Add-Type -TypeDefinition $src
+          function Show($label) { $v = [P]::State(); "{0,-40} state=0x{1:X8} display={2}" -f $label, $v, (($v -band 2) -ne 0) }
+          Show 'nothing running'
+
+          # A helper that holds a PowerSetRequest(DisplayRequired), as Chromium and media apps do.
+          $req = @'
+          using System; using System.Runtime.InteropServices; using System.Threading;
+          public static class R {
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct RC { public uint Version; public uint Flags; public string Reason; }
+            [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr PowerCreateRequest(ref RC c);
+            [DllImport("kernel32.dll")] public static extern bool PowerSetRequest(IntPtr h, int t);
+            [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
+            public static void Hold(string mode) {
+              if (mode == "request") { var c = new RC { Version = 0, Flags = 1, Reason = "video" }; var h = PowerCreateRequest(ref c); Console.WriteLine("set=" + PowerSetRequest(h, 0)); }
+              else { Console.WriteLine("ste=" + SetThreadExecutionState(0x80000002)); }
+              Thread.Sleep(15000);
+            }
+          }
+          '@
+          foreach ($mode in 'request', 'thread') {
+            $cmd = "Add-Type -TypeDefinition @'`n$req`n'@; [R]::Hold('$mode')"
+            $p = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', $cmd -PassThru
+            Start-Sleep 6
+            Show "another process holds ($mode)"
+            $p | Wait-Process
+            Show "after it ended ($mode)"
+          }
+          # Also: what non-admin powercfg says (runner is admin, so just for reference).
+          powercfg /requests

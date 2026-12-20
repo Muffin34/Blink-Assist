@@ -1,0 +1,48 @@
+<template>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('assets/fonts/geist-latin-wght.woff2') format('woff2'); font-weight: 100 900; }
+    #done-hill1, #done-hill2 { position: absolute; left: -200px; width: 1480px; height: 700px; border-radius: 50%; }
+    #done-hill1 { top: 1500px; background: #d3e0e8; }
+    #done-hill2 { top: 1640px; background: #b9cdd9; }
+    #root { position: absolute; inset: 0; background: #e7eff4; font-family: 'Geist', sans-serif; overflow: hidden; }
+    #done-pill { position: absolute; left: 156px; top: 300px; width: 768px; height: 556px; }
+    #done-specs-clip { position: absolute; left: 210px; top: 470px; width: 480px; height: 480px; }
+    #done-title { position: absolute; left: 120px; width: 660px; top: 990px; text-align: center; font-size: 132px; font-weight: 800; letter-spacing: -0.05em; color: #17232b; line-height: 1; }
+    #done-streak { position: absolute; left: 120px; width: 660px; top: 1150px; display: flex; justify-content: center; align-items: center; gap: 18px; font-size: 64px; font-weight: 700; letter-spacing: -0.03em; color: #17232b; }
+    #done-flame { width: 76px; height: 76px; }
+    #done-num { display: inline-block; color: #e2702a; min-width: 40px; text-align: right; }
+  </style>
+  <div id="root" data-composition-id="done" data-width="1080" data-height="1920">
+    <div id="done-hill1" class="clip" data-start="0" data-duration="2.6" data-layout-ignore></div>
+    <div id="done-hill2" class="clip" data-start="0" data-duration="2.6" data-layout-ignore></div>
+    <img id="done-pill" class="clip" src="assets/card/pill.png" alt="" data-start="0" data-duration="2.6" />
+    <div id="done-specs-clip" class="clip" data-start="0.15" data-duration="2.45">{{specs:done:done-specs}}</div>
+    <h1 id="done-title" class="clip" data-start="0.45" data-duration="2.15">Ate that.</h1>
+    <div id="done-streak" class="clip" data-start="0.9" data-duration="1.7">
+      <svg id="done-flame" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f08a3c" d="M12 2.5c1 3.2 5.8 5.6 5.8 11a5.8 5.8 0 0 1-11.6 0c0-2.6 1.3-4.3 2.6-5.4.1 1.6.8 2.8 1.9 3.3C10.3 8.6 10.6 5.2 12 2.5z"/><path fill="#ffd27a" d="M12 12.2c1.4 1.4 2.6 2.4 2.6 4a2.6 2.6 0 0 1-5.2 0c0-1.5 1.2-2.6 2.6-4z"/></svg>
+      <span><span id="done-num">4</span>-day streak</span>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const S = '#done-specs';
+    tl.fromTo('#done-pill', { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: 'power3.out' }, 0);
+    // Specs lands, squashes, then jumps for joy three times while the confetti pops.
+    tl.fromTo(S, { y: 120, scaleY: 0.8, scaleX: 1.15, transformOrigin: '50% 100%' }, { y: 0, scaleY: 1, scaleX: 1, duration: 0.4, ease: 'back.out(2.2)' }, 0.15);
+    tl.fromTo(S + ' .sp-party', { scale: 0.3, opacity: 0, svgOrigin: '60 60' }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(2.5)' }, 0.35);
+    for (const t of [0.6, 1.1, 1.6]) {
+      tl.to(S + ' .sp-jump', { y: -9, duration: 0.2, ease: 'power2.out' }, t);
+      tl.to(S + ' .sp-jump', { y: 0, duration: 0.22, ease: 'power2.in' }, t + 0.2);
+    }
+    tl.fromTo(S + ' .sp-arm-r', { rotation: 0 }, { rotation: 16, svgOrigin: '92 70', duration: 0.18, ease: 'sine.inOut', yoyo: true, repeat: 7 }, 0.55);
+    tl.fromTo(S + ' .sp-arm-l', { rotation: 0 }, { rotation: -14, svgOrigin: '28 70', duration: 0.21, ease: 'sine.inOut', yoyo: true, repeat: 5 }, 0.62);
+    tl.fromTo('#done-title', { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2)' }, 0.45);
+    tl.fromTo('#done-streak', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: 'power3.out' }, 0.9);
+    // The streak ticks over: 4 becomes 5 with a pop.
+    tl.to('#done-num', { scale: 0.4, opacity: 0, duration: 0.12, ease: 'power2.in' }, 1.45);
+    tl.set('#done-num', { textContent: '5' }, 1.57);
+    tl.to('#done-num', { scale: 1, opacity: 1, duration: 0.3, ease: 'back.out(3)' }, 1.57);
+    tl.fromTo('#done-flame', { scale: 1 }, { scale: 1.3, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 1, transformOrigin: '50% 90%' }, 1.57);
+    window.__timelines['done'] = tl;
+  </script>
+</template>

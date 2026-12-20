@@ -1,0 +1,31 @@
+<template>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('assets/fonts/geist-latin-wght.woff2') format('woff2'); font-weight: 100 900; }
+    #root { position: absolute; inset: 0; background: #1d3447; font-family: 'Geist', sans-serif; overflow: hidden; }
+    #hook-l1, #hook-l2 { position: absolute; left: 120px; width: 768px; font-size: 104px; font-weight: 760; line-height: 1; letter-spacing: -0.04em; }
+    #hook-l1 { top: 320px; color: #fff; }
+    #hook-l2 { top: 560px; color: #f2c14e; }
+    #hook-specs { position: absolute; left: 260px; top: 690px; }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1080" data-height="1920">
+    <h1 id="hook-l1" class="clip" data-start="0" data-duration="2.4" data-var-text="hook-line">6 hours of screen.</h1>
+    <h1 id="hook-l2" class="clip" data-start="0.35" data-duration="2.05">Your eyes:</h1>
+    <div id="hook-specs-clip" class="clip" data-start="0" data-duration="2.4">{{specs:tired:hook-specs}}</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const S = '#hook-specs';
+    // Tired: sinks a little, droops an arm, a slow heavy blink, then a jolt as the card arrives.
+    tl.fromTo('#hook-l2', { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: 'power3.out' }, 0.35);
+    tl.fromTo(S + ' .sp-bob', { y: 0 }, { y: 4, duration: 1.4, ease: 'sine.inOut' }, 0);
+    tl.fromTo(S + ' .sp-arm-r', { rotation: 0 }, { rotation: 10, svgOrigin: '92 70', duration: 1.2, ease: 'sine.inOut' }, 0.2);
+    tl.fromTo(S + ' .sp-arm-l', { rotation: 0 }, { rotation: -6, svgOrigin: '28 70', duration: 1.5, ease: 'sine.inOut' }, 0.35);
+    tl.fromTo(S + ' .sp-blink', { scaleY: 1 }, { scaleY: 0.1, transformOrigin: '50% 50%', duration: 0.25, ease: 'power2.in' }, 1.0);
+    tl.to(S + ' .sp-blink', { scaleY: 1, duration: 0.35, ease: 'power2.out' }, 1.45);
+    // The jolt: anticipation down, then up.
+    tl.to(S + ' .sp-jump', { y: 3, duration: 0.12, ease: 'power2.in' }, 1.85);
+    tl.to(S + ' .sp-jump', { y: -8, duration: 0.18, ease: 'back.out(3)' }, 1.97);
+    tl.to('#hook-l1, #hook-l2', { opacity: 0, duration: 0.2, ease: 'power2.in', stagger: 0.04 }, 2.12);
+    window.__timelines['hook'] = tl;
+  </script>
+</template>

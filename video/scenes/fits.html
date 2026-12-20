@@ -1,0 +1,32 @@
+<template>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('assets/fonts/geist-latin-wght.woff2') format('woff2'); font-weight: 100 900; }
+    #root { position: absolute; inset: 0; background: #1d3447; font-family: 'Geist', sans-serif; overflow: hidden; }
+    #fits-t1, #fits-t2 { position: absolute; left: 120px; width: 768px; text-align: center; font-size: 96px; font-weight: 780; letter-spacing: -0.045em; line-height: 1; color: #fff; }
+    #fits-t1 { top: 310px; } #fits-t2 { top: 420px; color: #f2c14e; }
+    #fits-disc { position: absolute; left: 230px; top: 560px; width: 620px; height: 620px; border-radius: 50%; background: rgba(255,255,255,0.07); }
+    .fit { position: absolute; left: 260px; top: 590px; width: 560px; height: 560px; }
+      </style>
+  <div id="root" data-composition-id="fits" data-width="1080" data-height="1920">
+    <h2 id="fits-t1" class="clip" data-start="0" data-duration="2.4">Keep the streak.</h2>
+    <h2 id="fits-t2" class="clip" data-start="0.2" data-duration="2.2">Unlock fits.</h2>
+    <div id="fits-disc" class="clip" data-start="0" data-duration="2.4"></div>
+    <div id="fits-c0" class="clip fit" data-start="0.3" data-duration="0.42">{{specs:fit0:fits-s0}}</div>
+    <div id="fits-c1" class="clip fit" data-start="0.72" data-duration="0.42">{{specs:fit1:fits-s1}}</div>
+    <div id="fits-c2" class="clip fit" data-start="1.14" data-duration="0.42">{{specs:fit2:fits-s2}}</div>
+    <div id="fits-c3" class="clip fit" data-start="1.56" data-duration="0.42">{{specs:fit3:fits-s3}}</div>
+    <div id="fits-c4" class="clip fit" data-start="1.98" data-duration="0.42">{{specs:fit4:fits-s4}}</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo('#fits-t1', { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power3.out' }, 0);
+    tl.fromTo('#fits-t2', { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power3.out' }, 0.2);
+    tl.fromTo('#fits-disc', { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(1.8)' }, 0.1);
+    tl.fromTo('#fits-s0', { scale: 0.86, y: 20 }, { scale: 1, y: 0, duration: 0.22, ease: 'back.out(2.4)', transformOrigin: '50% 100%' }, 0.3);
+    tl.fromTo('#fits-s1', { scale: 0.86, y: 20 }, { scale: 1, y: 0, duration: 0.22, ease: 'back.out(2.4)', transformOrigin: '50% 100%' }, 0.72);
+    tl.fromTo('#fits-s2', { scale: 0.86, y: 20 }, { scale: 1, y: 0, duration: 0.22, ease: 'back.out(2.4)', transformOrigin: '50% 100%' }, 1.14);
+    tl.fromTo('#fits-s3', { scale: 0.86, y: 20 }, { scale: 1, y: 0, duration: 0.22, ease: 'back.out(2.4)', transformOrigin: '50% 100%' }, 1.56);
+    tl.fromTo('#fits-s4', { scale: 0.86, y: 20 }, { scale: 1, y: 0, duration: 0.22, ease: 'back.out(2.4)', transformOrigin: '50% 100%' }, 1.98);
+    window.__timelines['fits'] = tl;
+  </script>
+</template>

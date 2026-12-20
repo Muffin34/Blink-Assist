@@ -1,0 +1,52 @@
+<template>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('assets/fonts/geist-latin-wght.woff2') format('woff2'); font-weight: 100 900; }
+    #root { position: absolute; inset: 0; background: #e7eff4; font-family: 'Geist', sans-serif; overflow: hidden; }
+    #card-hill1, #card-hill2 { position: absolute; left: -200px; width: 1480px; border-radius: 50%; }
+    #card-hill1 { top: 1500px; height: 700px; background: #d3e0e8; }
+    #card-hill2 { top: 1640px; height: 700px; background: #b9cdd9; }
+    #card-wrap { position: absolute; left: 156px; top: 300px; width: 768px; height: 556px; }
+    .card-f { position: absolute; left: 0; top: 0; width: 768px; height: 556px; }
+    .cap { position: absolute; left: 120px; width: 660px; font-size: 74px; font-weight: 720; letter-spacing: -0.035em; color: #17232b; line-height: 1; }
+    .cap b { color: #2f5b78; font-weight: 820; }
+    #card-c1 { top: 930px; } #card-c2 { top: 1030px; } #card-c3 { top: 1130px; }
+  </style>
+  <div id="root" data-composition-id="card" data-width="1080" data-height="1920">
+    <div id="card-hill1" class="clip" data-start="0" data-duration="4.6" data-layout-ignore></div>
+    <div id="card-hill2" class="clip" data-start="0" data-duration="4.6" data-layout-ignore></div>
+    <div id="card-wrap">
+    <img id="card-f01" class="clip card-f" src="assets/card/c01.png" alt="" data-start="0" data-duration="1" />
+    <img id="card-f02" class="clip card-f" src="assets/card/c02.png" alt="" data-start="1.0" data-duration="0.19" />
+    <img id="card-f03" class="clip card-f" src="assets/card/c03.png" alt="" data-start="1.19" data-duration="0.19" />
+    <img id="card-f04" class="clip card-f" src="assets/card/c04.png" alt="" data-start="1.38" data-duration="0.19" />
+    <img id="card-f05" class="clip card-f" src="assets/card/c05.png" alt="" data-start="1.57" data-duration="0.19" />
+    <img id="card-f06" class="clip card-f" src="assets/card/c06.png" alt="" data-start="1.76" data-duration="0.19" />
+    <img id="card-f07" class="clip card-f" src="assets/card/c07.png" alt="" data-start="1.95" data-duration="0.19" />
+    <img id="card-f08" class="clip card-f" src="assets/card/c08.png" alt="" data-start="2.14" data-duration="0.19" />
+    <img id="card-f09" class="clip card-f" src="assets/card/c09.png" alt="" data-start="2.33" data-duration="0.19" />
+    <img id="card-f10" class="clip card-f" src="assets/card/c10.png" alt="" data-start="2.52" data-duration="0.19" />
+    <img id="card-f11" class="clip card-f" src="assets/card/c11.png" alt="" data-start="2.71" data-duration="0.19" />
+    <img id="card-f12" class="clip card-f" src="assets/card/c12.png" alt="" data-start="2.9" data-duration="0.19" />
+    <img id="card-f13" class="clip card-f" src="assets/card/c13.png" alt="" data-start="3.09" data-duration="0.19" />
+    <img id="card-f14" class="clip card-f" src="assets/card/c14.png" alt="" data-start="3.28" data-duration="0.19" />
+    <img id="card-f15" class="clip card-f" src="assets/card/c15.png" alt="" data-start="3.47" data-duration="0.19" />
+    <img id="card-f16" class="clip card-f" src="assets/card/c16.png" alt="" data-start="3.66" data-duration="0.19" />
+    <img id="card-f17" class="clip card-f" src="assets/card/c17.png" alt="" data-start="3.85" data-duration="0.19" />
+    <img id="card-f18" class="clip card-f" src="assets/card/c18.png" alt="" data-start="4.04" data-duration="0.19" />
+    <img id="card-f19" class="clip card-f" src="assets/card/c19.png" alt="" data-start="4.23" data-duration="0.37" />
+    </div>
+    <p id="card-c1" class="clip cap" data-start="0.6" data-duration="4.0">Every <b>20</b> minutes,</p>
+    <p id="card-c2" class="clip cap" data-start="1.6" data-duration="3.0">look <b>20</b> feet away</p>
+    <p id="card-c3" class="clip cap" data-start="2.5" data-duration="2.1">for <b>20</b> seconds.</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // The card slides in from the top-right corner, where the app puts it.
+    tl.fromTo('#card-wrap', { x: 520, y: -120, rotation: 4, opacity: 0 }, { x: 0, y: 0, rotation: 0, opacity: 1, duration: 0.45, ease: 'back.out(1.6)' }, 0.05);
+    for (const [id, t] of [['#card-c1', 0.6], ['#card-c2', 1.6], ['#card-c3', 2.5]]) {
+      tl.fromTo(id, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power3.out' }, t);
+    }
+    tl.to('#card-wrap', { scale: 0.96, duration: 0.15, ease: 'power2.in' }, 4.42);
+    window.__timelines['card'] = tl;
+  </script>
+</template>

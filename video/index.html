@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: 'Geist';
+        src: url('assets/fonts/geist-latin-wght.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #1d3447;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Blink Assist, 15 s vertical demo. Five scenes, cut back to back, with the app's own sounds. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="15" data-width="1080" data-height="1920">
+      <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html"
+        data-start="0" data-duration="2.4" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920"></div>
+      <div id="card" data-composition-id="card" data-composition-src="compositions/card.html"
+        data-start="2.4" data-duration="4.6" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920"></div>
+      <div id="done" data-composition-id="done" data-composition-src="compositions/done.html"
+        data-start="7.0" data-duration="2.6" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920"></div>
+      <div id="fits" data-composition-id="fits" data-composition-src="compositions/fits.html"
+        data-start="9.6" data-duration="2.4" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920"></div>
+      <div id="end" data-composition-id="end" data-composition-src="compositions/end.html"
+        data-start="12.0" data-duration="3.0" data-track-index="1" data-track-kind="graphics"
+        data-width="1080" data-height="1920"></div>
+
+      <!-- The app's own cues, where the app plays them. -->
+      <audio id="sfx-appear" class="clip" src="assets/sfx/appear.wav" data-start="2.45" data-duration="1.14" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="sfx-lookaway" class="clip" src="assets/sfx/look-away.wav" data-start="3.6" data-duration="1.2" data-track-index="2" data-volume="0.8"></audio>
+      <audio id="sfx-lookback" class="clip" src="assets/sfx/look-back.wav" data-start="7.0" data-duration="1.8" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="sfx-click1" class="clip" src="assets/sfx/dismiss.wav" data-start="9.6" data-duration="0.17" data-track-index="2" data-volume="0.7"></audio>
+      <audio id="sfx-click2" class="clip" src="assets/sfx/dismiss.wav" data-start="12.0" data-duration="0.17" data-track-index="2" data-volume="0.7"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

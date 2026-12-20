@@ -1,0 +1,40 @@
+<template>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('assets/fonts/geist-latin-wght.woff2') format('woff2'); font-weight: 100 900; }
+    #end-hill1, #end-hill2 { position: absolute; left: -200px; width: 1480px; height: 700px; border-radius: 50%; }
+    #end-hill1 { top: 1500px; background: #d3e0e8; }
+    #end-hill2 { top: 1640px; background: #b9cdd9; }
+    #root { position: absolute; inset: 0; background: #e7eff4; font-family: 'Geist', sans-serif; overflow: hidden; }
+    #end-specs-clip { position: absolute; left: 90px; top: 300px; width: 440px; height: 440px; }
+    .line { position: absolute; left: 120px; width: 660px; text-align: left; color: #17232b; line-height: 1.05; }
+    #end-name { top: 785px; font-size: 100px; font-weight: 800; letter-spacing: -0.05em; }
+    #end-free { top: 915px; font-size: 64px; font-weight: 680; letter-spacing: -0.03em; color: #2f5b78; }
+    #end-p1 { top: 1020px; font-size: 48px; font-weight: 520; color: #4b5b66; }
+    #end-p2 { top: 1080px; font-size: 48px; font-weight: 520; color: #4b5b66; }
+    #end-url-clip { position: absolute; left: 120px; width: 660px; top: 1165px; display: flex; justify-content: flex-start; }
+    #end-url { padding: 14px 30px; border-radius: 999px; background: #2f5b78; color: #fff; font-size: 38px; font-weight: 640; letter-spacing: -0.01em; }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1080" data-height="1920">
+    <div id="end-hill1" class="clip" data-start="0" data-duration="3" data-layout-ignore></div>
+    <div id="end-hill2" class="clip" data-start="0" data-duration="3" data-layout-ignore></div>
+    <div id="end-specs-clip" class="clip" data-start="0" data-duration="3">{{specs:hello:end-specs}}</div>
+    <h1 id="end-name" class="clip line" data-start="0.1" data-duration="2.9">Blink Assist</h1>
+    <p id="end-free" class="clip line" data-start="0.3" data-duration="2.7">Free for Windows.</p>
+    <p id="end-p1" class="clip line" data-start="0.5" data-duration="2.5">No webcam.</p>
+    <p id="end-p2" class="clip line" data-start="0.6" data-duration="2.4">Nothing leaves your PC.</p>
+    <div id="end-url-clip" class="clip" data-start="0.8" data-duration="2.2"><span id="end-url" data-var-text="url">muffin34.github.io/Blink-Assist</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const S = '#end-specs';
+    tl.fromTo(S, { y: 60, scale: 0.8, transformOrigin: '50% 100%' }, { y: 0, scale: 1, duration: 0.35, ease: 'back.out(2)' }, 0);
+    // A wave, the way Specs says hello on the card.
+    tl.fromTo(S + ' .sp-arm-r', { rotation: -12 }, { rotation: 14, svgOrigin: '92 70', duration: 0.21, ease: 'sine.inOut', yoyo: true, repeat: 9 }, 0.2);
+    tl.fromTo(S + ' .sp-blink', { scaleY: 1 }, { scaleY: 0.1, transformOrigin: '50% 50%', duration: 0.08, yoyo: true, repeat: 1 }, 2.0);
+    for (const [id, t] of [['#end-name', 0.1], ['#end-free', 0.3], ['#end-p1', 0.5], ['#end-p2', 0.6]]) {
+      tl.fromTo(id, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power3.out' }, t);
+    }
+    tl.fromTo('#end-url', { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'back.out(2.5)' }, 0.8);
+    window.__timelines['end'] = tl;
+  </script>
+</template>

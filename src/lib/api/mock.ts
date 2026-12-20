@@ -138,7 +138,8 @@ export const mock = {
     return {
       streak: { current: 4, best: 9, bandaged: true },
       badges: ['first-blink', 'warming-up', 'week-one', 'night-owl', 'comeback', 'weekend-warrior', 'hundred-club'],
-      totalTaken: 412,
+      // ?taken=1200 fills Specs' room.
+      totalTaken: Number(new URLSearchParams(location.search).get('taken')) || 412,
       // ?record=1 makes this week's numbers a new record, for the celebration.
       records: { bestDay: 14, bestWeek: new URLSearchParams(location.search).has('record') ? 75 : 71, bestStreak: 9 },
     };

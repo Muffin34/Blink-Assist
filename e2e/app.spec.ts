@@ -206,7 +206,7 @@ test('the Specs page dresses him up with what is unlocked, and shows badges', as
   await beanie.click();
   await expect(beanie).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /^Scarf/ })).toBeDisabled();
-  await expect(page.getByRole('img', { name: 'Specs, wearing your picks' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Specs in his room, wearing your picks' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Badges 7 of 14/ })).toBeVisible();
   await noStyleAttributes(page);
   // The beanie is saved, so the card would show it too.
@@ -282,4 +282,15 @@ test('the first look at records cheers nothing', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(page.locator('.bubble')).toBeVisible();
   await expect(page.getByText('New record!')).toBeHidden();
+});
+
+test("Specs' room fills up as breaks add up", async ({ page }) => {
+  await page.goto(`${APP}#specs`);
+  await expect(page.getByText('188 more breaks')).toBeVisible();
+  await expect(page.locator('.room .lamp')).toHaveCount(1);
+  await expect(page.locator('.room .shelf')).toHaveCount(0);
+  await page.goto(`${APP}?taken=1200#specs`);
+  await expect(page.getByText('His room is all done. Cozy.')).toBeVisible();
+  await expect(page.locator('.room .monstera')).toHaveCount(1);
+  await noStyleAttributes(page);
 });

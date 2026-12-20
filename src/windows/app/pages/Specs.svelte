@@ -5,6 +5,8 @@
   import { DEFAULT_OUTFIT, isNightcapHour, plantStage, type Outfit } from '../../../lib/specs';
   import Mascot from '../components/Mascot.svelte';
   import Flame from '../components/Flame.svelte';
+  import Room from '../components/Room.svelte';
+  import { nextRoomItem } from '../../../lib/room';
   import WrappedDialog from '../components/WrappedDialog.svelte';
   import { app, save } from '../store.svelte';
 
@@ -26,6 +28,7 @@
   const outfit = $derived(onlyUnlocked(app.settings?.outfit ?? DEFAULT_OUTFIT, best, earned));
   const next = $derived(nextUnlock(best));
   const hour = new Date().getHours();
+  const nextDecor = $derived(nextRoomItem(progress?.totalTaken ?? 0));
 
   async function put(item: Item) {
     error = '';
@@ -53,14 +56,16 @@
   {:else if progress}
     <div class="hero">
       <div class="stage">
-        <Mascot
-          mood={current > 0 ? 'proud' : 'hello'}
-          {outfit}
-          size={168}
-          nightcap={isNightcapHour(hour)}
-          plantStage={plantStage(current)}
-          label="Specs, wearing your picks"
-        />
+        <Room taken={progress.totalTaken} night={isNightcapHour(hour)}>
+          <Mascot
+            mood={current > 0 ? 'proud' : 'hello'}
+            {outfit}
+            size={150}
+            nightcap={isNightcapHour(hour)}
+            plantStage={plantStage(current)}
+            label="Specs in his room, wearing your picks"
+          />
+        </Room>
       </div>
       <dl class="stats">
         <div>
@@ -78,6 +83,8 @@
         a week is forgiven{progress.streak.bandaged ? ' (used this week, hence the bandage)' : ''}.
         {#if next}<br /><strong>{next.days - best} more {next.days - best === 1 ? 'day' : 'days'}</strong> on your best streak unlocks
           {next.label}.{/if}
+        <br />{#if nextDecor}<strong>{nextDecor.left} more {nextDecor.left === 1 ? 'break' : 'breaks'}</strong> brings {nextDecor.item.label}
+          into his room.{:else}His room is all done. Cozy.{/if}
       </p>
     </div>
 
@@ -169,13 +176,6 @@
   }
   .stage {
     grid-row: span 2;
-    width: 196px;
-    height: 196px;
-    border-radius: 50%;
-    background: var(--side);
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
   .records {
     margin: 12px 0 0;

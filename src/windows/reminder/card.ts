@@ -1,5 +1,5 @@
 import { DEFAULT_OUTFIT, isNightcapHour, specsSvg, type Mood, type Outfit } from '../../lib/specs';
-import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, type Outcome, type Voice } from '../../lib/voice';
+import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, restartText, type Outcome, type Voice } from '../../lib/voice';
 import { factAt } from '../../lib/facts';
 import { plural } from '../../lib/format';
 import { activityAt, type Activity } from './rotation';
@@ -36,10 +36,14 @@ export interface CardState {
   facts: boolean;
   /** This card's place in the exercise and fact rotation, counted by the app. */
   number: number;
+  /** Strict breaks: how many times input started the countdown again. */
+  restarts: number;
 }
 
 /** A hold this long earns a "that was a long one" card. Matches reminder.rs. */
 const LONG_HOLD_MINUTES = 30;
+/** How long Specs' "caught you" stays after the input stops. */
+const CAUGHT_MS = 2500;
 /** One slow blink in the blink-along (matches specs.css). */
 const BLINK_MS = 2000;
 /** Each half of "near, then far". */
@@ -208,10 +212,13 @@ interface CardLook {
   breathFrom: number | null;
   /** This card's place in the rotation of activities and eye facts. */
   number: number;
+  /** Restarts seen so far, and when the last one was seen. */
+  restarts: number;
+  caughtAt: number | null;
 }
 
 export function newLook(now: Date = new Date(), rand: () => number = Math.random, number = 0): CardLook {
-  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null, number };
+  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null, number, restarts: 0, caughtAt: null };
 }
 
 // The last Specs drawn, so the drawing (and its animations) is only replaced when it changes.
@@ -249,11 +256,16 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   }
   card.hidden = false;
   pill.hidden = true;
+  const restarts = s.restarts ?? 0;
+  if (restarts > look.restarts) look.caughtAt = now;
+  look.restarts = restarts;
+  // Caught while the input goes on, and for a moment after it stops.
+  const caught = s.kind !== 'standup' && look.caughtAt !== null && (s.paused || now - look.caughtAt < CAUGHT_MS);
   card.classList.toggle('paused', s.paused);
   const held = s.heldMinutes ?? 0;
   const activity = s.kind === 'standup' || held >= LONG_HOLD_MINUTES ? 'look' : activityAt(look.number, s.exercises ?? true);
   // The ring's animation starts over whenever the class is added, so the count does too.
-  const wantsRing = activity === 'look' && s.kind !== 'standup' && s.breathing && !s.paused;
+  const wantsRing = activity === 'look' && s.kind !== 'standup' && s.breathing && !s.paused && !caught;
   if (!wantsRing) look.breathFrom = null;
   else if (look.breathFrom === null) look.breathFrom = now;
   const lines = linesFor(
@@ -263,6 +275,12 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
     shownMs,
     look.breathFrom === null ? null : now - look.breathFrom,
   );
+  if (caught) {
+    lines.status = restartText(voice, restarts, Math.round(s.breakMs / 1000));
+    lines.mood = 'caught';
+    lines.breathing = false;
+  }
+  card.classList.toggle('caught', caught);
   card.classList.toggle('breathing', lines.breathing);
   card.dataset.activity = s.kind === 'standup' ? 'standup' : activity;
   // The 8 runs back the other way for the second half.

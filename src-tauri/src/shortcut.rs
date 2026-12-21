@@ -27,7 +27,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .with_handler(|app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
                 app.state::<crate::engine::Engine>()
-                    .command(|s, _| s.take_break_now());
+                    .command(|s, now| s.take_break_now(now));
             }
         })
         .build()

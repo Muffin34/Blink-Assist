@@ -23,6 +23,14 @@ export function startMock(onState: (s: CardState) => void) {
   const v = params.get('voice');
   const voice = isVoice(v) ? v : 'bestie';
   const breathing = params.has('breathing');
+  // Strict breaks, as in the app: after the grace, input starts the countdown again, and
+  // the card is missed 2 minutes after it appeared. ?strict=0 turns them off; ?grace=0
+  // skips the grace (for tests).
+  const strict = params.get('strict') !== '0' && !standup;
+  const grace = Number(params.get('grace') ?? 5000);
+  const shownAt = performance.now();
+  let restarts = 0;
+  let restarting = false;
 
   const emit = (paused = false) =>
     onState({
@@ -43,6 +51,7 @@ export function startMock(onState: (s: CardState) => void) {
       facts: params.get('facts') !== '0',
       // ?card=1 tries a card number (the app counts them).
       number: Math.max(0, Math.floor(Number(params.get('card')) || 0)),
+      restarts,
     });
 
   const onInput = () => (lastInput = performance.now());
@@ -55,8 +64,18 @@ export function startMock(onState: (s: CardState) => void) {
     last = now;
     if (done) return;
     const paused = now - lastInput < 1000;
-    if (!paused) remaining = Math.max(0, remaining - dt);
+    const restart = strict && paused && lastInput > shownAt + grace;
+    if (restart && !restarting) restarts++;
+    restarting = restart;
+    if (restart) remaining = breakMs;
+    else if (!paused) remaining = Math.max(0, remaining - dt);
     if (remaining === 0) done = 'taken';
+    if (strict && !done && now - shownAt >= 120_000) {
+      // Missed: the real card just closes, with no pill.
+      clearInterval(timer);
+      document.getElementById('card')!.hidden = true;
+      return;
+    }
     emit(paused);
   }, 250);
   emit();

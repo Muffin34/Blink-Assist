@@ -19,6 +19,7 @@
   type NumKey = keyof typeof LIMITS;
   type BoolKey =
     | 'pauseOnInput'
+    | 'strictBreaks'
     | 'respectFullscreen'
     | 'sounds'
     | 'breathing'
@@ -275,6 +276,7 @@
         {@render number('idleResetMin', 'Count me as away after', 'min', `Starts the ${s.intervalMin} minutes over`)}
         {@render number('snoozeMin', 'Snooze for', 'min')}
         {@render toggleRow(s.pauseOnInput, 'Pause the countdown on input', () => toggle('pauseOnInput'), 'Moving the mouse or typing holds the break')}
+        {@render toggleRow(s.strictBreaks, 'Strict breaks: restart on activity', () => toggle('strictBreaks'), `After 5 seconds, touching the mouse or keyboard starts the ${s.breakSec} seconds again`)}
         {@render toggleRow(s.exercises, 'Eye exercises', () => toggle('exercises'), 'Some breaks become blink-along, near and far, a figure 8 or palming')}
         {@render toggleRow(s.facts, 'Eye facts', () => toggle('facts'), 'One short fact on each card, all of them before any repeats')}
         {@render toggleRow(s.standup, 'Stand-up break', () => toggle('standup'), 'Every two hours of screen time, two minutes to stand, stretch and drink water')}

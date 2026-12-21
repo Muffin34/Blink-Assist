@@ -24,7 +24,9 @@ test('counts down and ends with "Break taken"', async ({ page }) => {
   await expect(page.locator('#card')).toBeHidden();
 });
 
-test('moving the mouse pauses the countdown', async ({ page }) => {
+test('with strict breaks off, moving the mouse pauses the countdown', async ({ page }) => {
+  await page.goto(`${CALM}&strict=0`);
+  await expect(page.locator('#card')).toHaveAttribute('data-activity', 'look');
   await page.clock.runFor(2_000);
   await expect(page.locator('#left')).toHaveText('18s');
   for (let i = 0; i < 12; i++) {
@@ -35,6 +37,55 @@ test('moving the mouse pauses the countdown', async ({ page }) => {
   await expect(page.locator('#left')).toHaveText('18s');
   await page.clock.runFor(2_000);
   await expect(page.locator('#status')).toHaveText('Keep looking');
+});
+
+const wiggle = async (page: import('@playwright/test').Page, ms: number) => {
+  for (let t = 0; t < ms; t += 250) {
+    await page.mouse.move(20 + (t % 2000) / 10, 40);
+    await page.clock.runFor(250);
+  }
+};
+
+test('strict: input in the first 5 seconds only pauses', async ({ page }) => {
+  await wiggle(page, 4_000);
+  await expect(page.locator('#status')).toHaveText('Paused, mouse moved');
+  await expect(page.locator('#left')).toHaveText('20s');
+  await page.clock.runFor(3_000);
+  await expect(page.locator('#status')).toHaveText('Keep looking');
+  await expect(page.locator('#card')).not.toHaveClass(/caught/);
+});
+
+test('strict: touching the mouse later starts the 20 seconds again, and Specs catches you', async ({ page }) => {
+  await page.clock.runFor(8_000);
+  await expect(page.locator('#left')).toHaveText('12s');
+  await wiggle(page, 3_000);
+  await expect(page.locator('#left')).toHaveText('20s');
+  await expect(page.locator('#status')).toHaveText('Moved. Back to 20s');
+  await expect(page.locator('#card')).toHaveClass(/caught/);
+  await expect(page.locator('#mascot svg')).toHaveClass(/specs--caught/);
+  // Hands off: the countdown runs from 20, and Specs goes back to looking away.
+  await page.clock.runFor(4_000);
+  await expect(page.locator('#card')).not.toHaveClass(/caught/);
+  await expect(page.locator('#status')).toHaveText('Keep looking');
+  await page.clock.runFor(18_000);
+  await expect(page.locator('#pill-text')).toHaveText('Break taken. Next one in 20 minutes.');
+});
+
+test('strict: the card gives up two minutes after it appeared', async ({ page }) => {
+  for (let i = 0; i < 25; i++) {
+    await wiggle(page, 1_000);
+    await page.clock.runFor(4_000);
+  }
+  await expect(page.locator('#card')).toBeHidden();
+  await expect(page.locator('#pill')).toBeHidden();
+});
+
+test('strict breaks leave the stand-up break alone', async ({ page }) => {
+  await page.goto('/src/windows/reminder/index.html?standup&voice=calm');
+  await page.clock.runFor(10_000);
+  await wiggle(page, 2_000);
+  await expect(page.locator('#left')).not.toHaveText('2:00');
+  await expect(page.locator('#card')).not.toHaveClass(/caught/);
 });
 
 test('snooze and skip say when the next card comes', async ({ page }) => {

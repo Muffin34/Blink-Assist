@@ -81,6 +81,8 @@ pub struct CardState {
     /// This card's place in the exercise and eye-fact rotation. Kept here rather than in
     /// the card's own storage, which would start another WebView2 process.
     pub number: u64,
+    /// Strict breaks: how many times input started this card's countdown again.
+    pub restarts: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -123,6 +125,7 @@ pub fn running(u: &Update) -> Option<CardState> {
             exercises: true,
             facts: true,
             number: 0,
+            restarts: u.break_info.restarts,
         }),
         _ => None,
     }
@@ -154,6 +157,7 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         exercises: true,
         facts: true,
         number: 0,
+        restarts: 0,
     })
 }
 
@@ -612,6 +616,7 @@ mod tests {
                 "paused",
                 "phase",
                 "remainingMs",
+                "restarts",
                 "snoozeMinutes",
                 "voice",
             ]

@@ -90,6 +90,8 @@ pub struct Settings {
     pub idle_reset_min: u32,
     pub snooze_min: u32,
     pub pause_on_input: bool,
+    /// Strict breaks: after a 5 s grace, input starts the eye break's countdown again.
+    pub strict_breaks: bool,
     pub respect_fullscreen: bool,
     pub appearance: Appearance,
     /// "HH:MM", 24-hour.
@@ -130,6 +132,7 @@ impl Default for Settings {
             idle_reset_min: 5,
             snooze_min: 5,
             pause_on_input: true,
+            strict_breaks: true,
             respect_fullscreen: true,
             appearance: Appearance::System,
             night_start: "19:00".into(),
@@ -239,6 +242,7 @@ impl Settings {
             idle_reset_min: d.idle_reset_min,
             snooze_min: d.snooze_min,
             pause_on_input: d.pause_on_input,
+            strict_breaks: d.strict_breaks,
             respect_fullscreen: d.respect_fullscreen,
             ..self.clone()
         }
@@ -252,6 +256,7 @@ impl Settings {
             idle_reset_ms: u64::from(self.idle_reset_min) * MIN,
             snooze_ms: u64::from(self.snooze_min) * MIN,
             pause_on_input: self.pause_on_input,
+            strict: self.strict_breaks,
             standup_every_ms: self.standup.then_some(STANDUP_EVERY_MIN * MIN),
             standup_ms: STANDUP_MIN * MIN,
             count_watching: self.watching,
@@ -291,6 +296,7 @@ impl Settings {
             idle_reset_min: num("idleResetMin", d.idle_reset_min, IDLE_RESET_MIN),
             snooze_min: num("snoozeMin", d.snooze_min, SNOOZE_MIN),
             pause_on_input: flag("pauseOnInput", d.pause_on_input),
+            strict_breaks: flag("strictBreaks", d.strict_breaks),
             respect_fullscreen: flag("respectFullscreen", d.respect_fullscreen),
             appearance: field("appearance")
                 .and_then(|x| serde_json::from_value(x).ok())

@@ -111,6 +111,7 @@ export const mock = {
       idleResetMin: d.idleResetMin,
       snoozeMin: d.snoozeMin,
       pauseOnInput: d.pauseOnInput,
+      strictBreaks: d.strictBreaks,
       respectFullscreen: d.respectFullscreen,
     });
   },

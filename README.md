@@ -12,6 +12,10 @@ Version 0.3.0 adds Specs, a small round friend in glasses who lives on the remin
 
 Breaks got more to do. Every other card is a small eye exercise with Specs: blink along with him, look near then far, trace a figure 8, or cup your hands over your eyes (palming). Each card can show a tiny eye fact. An optional stand-up break every two hours gets you moving. Watching a video with no mouse or keyboard still counts as screen time, while music alone doesn't, and a locked PC counts as away. After a long fullscreen movie, the card says how long it was. Best day, best week and longest streak are kept as personal records, with a cheer when you beat one. The weekly recap arrives on Sunday evening with your best day and longest stretch, and Specs now has a room that fills with decor as your breaks add up.
 
+## New in 0.4.2
+
+Strict breaks. Five seconds into an eye break, touching the mouse or keyboard sends the countdown back to 20, and Specs catches you with a frown and a wagging finger. Keep at it for two minutes and the break counts as missed. Stand-up breaks are left alone. Settings → Reminders → "Strict breaks: restart on activity" turns it off.
+
 ## New in 0.4.1
 
 A lighter build: less work while a card is up, one history read instead of two on the Today page, and no unused PNG decoder. Nothing you see changes.

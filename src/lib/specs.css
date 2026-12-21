@@ -12,6 +12,7 @@
 /* The blink-along: one slow, full blink every 2 s (BLINK_MS in card.ts). */
 .specs--blink .sp-blink { animation: sp-slow-blink 2s ease-in-out infinite; }
 .specs--palm .sp-bob { animation: sp-drift 4s ease-in-out infinite; }
+.specs--caught .sp-arm-r { transform-origin: 92px 70px; animation: sp-wag 0.2s ease-in-out 8 alternate; }
 .specs--stretch .sp-bob { transform-origin: 60px 100px; animation: sp-sway 2.4s ease-in-out infinite; }
 
 @keyframes sp-bob { 50% { transform: translateY(-2px); } }
@@ -24,6 +25,7 @@
 @keyframes sp-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sp-drift { 50% { transform: translateY(-3px); } }
 @keyframes sp-slow-blink { 0%, 30%, 100% { transform: scaleY(1); } 45%, 60% { transform: scaleY(0.08); } }
+@keyframes sp-wag { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
 @keyframes sp-sway { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
 
 @media (prefers-reduced-motion: reduce) {

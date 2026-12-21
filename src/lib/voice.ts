@@ -81,6 +81,17 @@ export function pausedText(voice: Voice): string {
   return { calm: 'Paused, mouse moved', bestie: 'Caught you. Hands off', unhinged: 'I SAW THAT. Hands off' }[voice];
 }
 
+/** Strict breaks: input started the countdown again. `n` is the restart count, `secs` the
+ * break's length. Short: it shares a line with the buttons. */
+export function restartText(voice: Voice, n: number, secs: number): string {
+  const lines = {
+    calm: [`Moved. Back to ${secs}s`, `Starting over: ${secs}s`],
+    bestie: [`Caught you. Back to ${secs}`, `Bestie. Back to ${secs}s`],
+    unhinged: [`I SAW THAT. ${secs} more`, `Again?? ${secs} more`],
+  }[voice];
+  return lines[(Math.max(1, n) - 1) % lines.length];
+}
+
 export function keepText(voice: Voice): string {
   return { calm: 'Keep looking', bestie: 'Keep looking', unhinged: 'Stay out there' }[voice];
 }

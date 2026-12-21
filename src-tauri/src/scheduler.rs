@@ -24,6 +24,9 @@ pub struct Config {
     /// Watching stops counting this long after the last real input: a video left looping
     /// overnight, or an app that always keeps the screen on, is not you watching.
     pub watch_limit_ms: u64,
+    /// Strict breaks: after a short grace, any input starts an eye break's countdown again,
+    /// and a card still up after `missed_after_ms` is missed. Stand-up breaks are not strict.
+    pub strict: bool,
 }
 
 impl Default for Config {
@@ -41,6 +44,7 @@ impl Default for Config {
             standup_ms: 2 * MIN,
             count_watching: true,
             watch_limit_ms: 4 * 60 * MIN,
+            strict: true,
         }
     }
 }
@@ -52,6 +56,8 @@ pub const MIN: u64 = 60 * SEC;
 const COUNTDOWN_INPUT_MS: u64 = SEC;
 /// Gaps between key presses shorter than this still count as "continuous input" for *missed*.
 const CONTINUOUS_INPUT_MS: u64 = 5 * SEC;
+/// Strict breaks forgive input this soon after the card appears: you were mid-word.
+pub const STRICT_GRACE_MS: u64 = 5 * SEC;
 /// Tick periods from SPEC section 4.
 const TICK_COUNTING_MS: u64 = 5 * SEC;
 const TICK_BREAKING_MS: u64 = 250;
@@ -116,6 +122,9 @@ pub struct Sample {
 pub struct BreakInfo {
     pub standup: bool,
     pub held_ms: u64,
+    /// Strict breaks: how many times input started the countdown again. One burst of input
+    /// is one restart, however long it lasts.
+    pub restarts: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +142,10 @@ pub struct Scheduler {
     held_since: Option<u64>,
     /// The break on screen, or the last one.
     current: BreakInfo,
+    /// When the card on screen appeared.
+    shown_at: u64,
+    /// Strict breaks: the last tick started the countdown again (input is still going).
+    restarting: bool,
 }
 
 impl Scheduler {
@@ -146,6 +159,8 @@ impl Scheduler {
             since_standup_ms: 0,
             held_since: None,
             current: BreakInfo::default(),
+            shown_at: 0,
+            restarting: false,
         }
     }
 
@@ -330,8 +345,20 @@ impl Scheduler {
                     self.held_since = Some(s.now_ms);
                     return Some(Event::Hide(Outcome::Interrupted));
                 }
-                let paused = c.pause_on_input && s.idle_ms < COUNTDOWN_INPUT_MS;
-                let remaining = if paused {
+                let input = s.idle_ms < COUNTDOWN_INPUT_MS;
+                let strict = c.strict && !self.current.standup;
+                // Strict: input after the grace (going by when it happened, not when this
+                // tick saw it) starts the countdown again.
+                let last_input = s.now_ms.saturating_sub(s.idle_ms);
+                let restart = strict && input && last_input > self.shown_at + STRICT_GRACE_MS;
+                if restart && !self.restarting {
+                    self.current.restarts += 1;
+                }
+                self.restarting = restart;
+                let paused = input && (restart || c.pause_on_input);
+                let remaining = if restart {
+                    c.break_ms
+                } else if paused {
                     remaining_ms
                 } else {
                     remaining_ms.saturating_sub(dt)
@@ -344,7 +371,13 @@ impl Scheduler {
                 } else {
                     0
                 };
-                if run >= c.missed_after_ms {
+                // Strict: two minutes after the card appeared, however the input was spread.
+                let missed = if strict {
+                    s.now_ms.saturating_sub(self.shown_at) >= c.missed_after_ms
+                } else {
+                    run >= c.missed_after_ms
+                };
+                if missed {
                     return Some(self.finish(Outcome::Missed));
                 }
                 self.state = State::Breaking {
@@ -376,12 +409,12 @@ impl Scheduler {
 
     /// "Take a break now" from the app window. Ignored while paused or already breaking.
     /// Always a plain break: you asked for one.
-    pub fn take_break_now(&mut self) -> Option<Event> {
+    pub fn take_break_now(&mut self, now_ms: u64) -> Option<Event> {
         match self.state {
             State::Paused { .. } | State::Breaking { .. } => None,
             _ => {
                 self.held_since = None;
-                Some(self.begin(BreakInfo::default()))
+                Some(self.begin(BreakInfo::default(), now_ms))
             }
         }
     }
@@ -422,11 +455,20 @@ impl Scheduler {
             .held_since
             .take()
             .map_or(0, |since| now_ms.saturating_sub(since));
-        self.begin(BreakInfo { standup, held_ms })
+        self.begin(
+            BreakInfo {
+                standup,
+                held_ms,
+                restarts: 0,
+            },
+            now_ms,
+        )
     }
 
-    fn begin(&mut self, info: BreakInfo) -> Event {
+    fn begin(&mut self, info: BreakInfo, now_ms: u64) -> Event {
         self.current = info;
+        self.shown_at = now_ms;
+        self.restarting = false;
         self.state = State::Breaking {
             remaining_ms: if info.standup {
                 self.config.standup_ms
@@ -526,6 +568,121 @@ mod tests {
         }
     }
 
+    /// Strict breaks off: input only pauses the countdown.
+    fn lenient() -> Config {
+        Config {
+            strict: false,
+            ..Config::default()
+        }
+    }
+
+    fn remaining(sim: &Sim) -> u64 {
+        match sim.s.state() {
+            State::Breaking { remaining_ms, .. } => remaining_ms,
+            s => panic!("no card: {s:?}"),
+        }
+    }
+
+    #[test]
+    fn strict_input_in_the_first_five_seconds_only_pauses() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        // Finishing a word as the card appears: held, not started again.
+        sim.run(4 * SEC, 250, true);
+        assert_eq!(remaining(&sim), 20 * SEC);
+        assert_eq!(sim.s.current_break().restarts, 0);
+        sim.run(22 * SEC, 250, false);
+        assert_eq!(sim.events, [Event::Hide(Outcome::Taken)]);
+    }
+
+    #[test]
+    fn strict_input_after_the_grace_starts_the_countdown_again() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        sim.run(10 * SEC, 250, false);
+        assert!(remaining(&sim) < 12 * SEC);
+        // One nudge of the mouse.
+        sim.last_input = sim.now;
+        sim.run(250, 250, false);
+        assert_eq!(remaining(&sim), 20 * SEC);
+        assert_eq!(sim.s.current_break().restarts, 1);
+        // A full 20 s of looking away from there.
+        sim.run(20 * SEC + 750, 250, false);
+        assert_eq!(sim.events, [Event::Hide(Outcome::Taken)]);
+    }
+
+    #[test]
+    fn strict_continuous_input_holds_at_full_and_counts_once() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        sim.run(6 * SEC, 250, false);
+        sim.run(30 * SEC, 250, true);
+        assert_eq!(remaining(&sim), 20 * SEC);
+        assert_eq!(sim.s.current_break().restarts, 1);
+        // Stop, then touch it again: a second restart.
+        sim.run(5 * SEC, 250, false);
+        sim.run(SEC, 250, true);
+        assert_eq!(remaining(&sim), 20 * SEC);
+        assert_eq!(sim.s.current_break().restarts, 2);
+        assert!(sim.events.is_empty());
+    }
+
+    #[test]
+    fn strict_card_is_missed_two_minutes_after_it_appeared() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        let shown = sim.now;
+        // Stop-start input that never lasts 5 s, so the lenient rule would never give up.
+        while sim.events.is_empty() {
+            sim.run(SEC, 250, true);
+            sim.run(4 * SEC, 250, false);
+            assert!(sim.now - shown <= 2 * MIN + 5 * SEC);
+        }
+        assert_eq!(sim.events, [Event::Hide(Outcome::Missed)]);
+        assert_eq!(sim.now - shown, 2 * MIN);
+    }
+
+    #[test]
+    fn strict_breaks_leave_the_standup_break_alone() {
+        let mut sim = Sim::with(Config {
+            standup_every_ms: Some(20 * MIN),
+            ..Config::default()
+        });
+        sim.reach_break();
+        assert!(sim.s.current_break().standup);
+        sim.run(30 * SEC, 250, false);
+        let before = remaining(&sim);
+        sim.run(10 * SEC, 250, true);
+        // Paused as before, not started again, and not missed after two minutes either.
+        assert_eq!(remaining(&sim), before);
+        assert_eq!(sim.s.current_break().restarts, 0);
+        sim.run(before + SEC, 250, false);
+        assert_eq!(sim.events, [Event::Hide(Outcome::Taken)]);
+    }
+
+    #[test]
+    fn strict_grace_covers_the_shortcut_that_asked_for_the_break() {
+        let mut sim = Sim::new();
+        sim.type_for(MIN);
+        sim.last_input = sim.now;
+        sim.events.extend(sim.s.take_break_now(sim.now));
+        assert_eq!(sim.events.pop(), Some(Event::Show));
+        sim.run(SEC, 250, true);
+        assert_eq!(sim.s.current_break().restarts, 0);
+    }
+
+    #[test]
+    fn a_new_card_starts_with_no_restarts() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        sim.run(6 * SEC, 250, true);
+        assert_eq!(sim.s.current_break().restarts, 1);
+        sim.events.extend(sim.s.skip());
+        sim.events.clear();
+        sim.reach_break();
+        assert_eq!(sim.s.current_break().restarts, 0);
+    }
+
     fn standup_config() -> Config {
         Config {
             standup_every_ms: Some(120 * MIN),
@@ -610,7 +767,7 @@ mod tests {
             ..Config::default()
         });
         sim.type_for(10 * MIN);
-        sim.events.extend(sim.s.take_break_now());
+        sim.events.extend(sim.s.take_break_now(sim.now));
         assert!(!sim.s.current_break().standup);
     }
 
@@ -914,7 +1071,7 @@ mod tests {
 
     #[test]
     fn input_pauses_the_countdown() {
-        let mut sim = Sim::new();
+        let mut sim = Sim::with(lenient());
         sim.reach_break();
         sim.run(10 * SEC, 250, true);
         assert_eq!(
@@ -947,7 +1104,7 @@ mod tests {
     fn without_pause_on_input_the_countdown_keeps_going() {
         let mut sim = Sim::with(Config {
             pause_on_input: false,
-            ..Config::default()
+            ..lenient()
         });
         sim.reach_break();
         sim.run(20 * SEC, 250, true);
@@ -956,7 +1113,7 @@ mod tests {
 
     #[test]
     fn two_minutes_of_continuous_input_is_missed() {
-        let mut sim = Sim::new();
+        let mut sim = Sim::with(lenient());
         sim.reach_break();
         sim.run(2 * MIN - 250, 250, true);
         assert!(sim.events.is_empty());
@@ -967,7 +1124,7 @@ mod tests {
 
     #[test]
     fn a_pause_in_typing_restarts_the_missed_timer() {
-        let mut sim = Sim::new();
+        let mut sim = Sim::with(lenient());
         sim.reach_break();
         sim.run(MIN, 250, true);
         // Stop for 6 s: the countdown runs (14 s left) and the input run resets.
@@ -1050,10 +1207,10 @@ mod tests {
     fn take_a_break_now_shows_the_card() {
         let mut sim = Sim::new();
         sim.type_for(3 * MIN);
-        assert_eq!(sim.s.take_break_now(), Some(Event::Show));
-        assert_eq!(sim.s.take_break_now(), None);
+        assert_eq!(sim.s.take_break_now(sim.now), Some(Event::Show));
+        assert_eq!(sim.s.take_break_now(sim.now), None);
         sim.s.pause(None);
-        assert_eq!(sim.s.take_break_now(), None);
+        assert_eq!(sim.s.take_break_now(sim.now), None);
     }
 
     #[test]

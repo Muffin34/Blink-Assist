@@ -85,6 +85,8 @@ export interface Settings {
   idleResetMin: number;
   snoozeMin: number;
   pauseOnInput: boolean;
+  /** Strict breaks: after a 5 s grace, input starts an eye break's countdown again. */
+  strictBreaks: boolean;
   respectFullscreen: boolean;
   appearance: Appearance;
   /** "HH:MM", 24-hour. */
@@ -135,6 +137,7 @@ export const DEFAULT_SETTINGS: Settings = {
   idleResetMin: 5,
   snoozeMin: 5,
   pauseOnInput: true,
+  strictBreaks: true,
   respectFullscreen: true,
   appearance: 'system',
   nightStart: '19:00',

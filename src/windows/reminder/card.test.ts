@@ -1,3 +1,4 @@
+import { restartText } from '../../lib/voice';
 import { describe, expect, it } from 'vitest';
 import { HELLO_MS, moodFor, newLook, pillText, progress, secondsLeft, themeFor, timeOfDay } from './card';
 
@@ -41,7 +42,7 @@ describe('reminder card', () => {
       'night', 'morning', 'morning', 'day', 'day', 'evening', 'evening', 'night', 'night',
     ]);
     const look = newLook(new Date(2026, 11, 24, 22, 5), () => 0.5);
-    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0 });
+    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0, restarts: 0, caughtAt: null });
   });
 
   it('follows the Appearance setting, or Windows when it says nothing', () => {
@@ -49,5 +50,15 @@ describe('reminder card', () => {
     expect(themeFor(false, true)).toBe('day');
     expect(themeFor(null, true)).toBe('night');
     expect(themeFor(null, false)).toBe('day');
+  });
+
+  it('says the countdown started again, short enough to share a line with the buttons', () => {
+    expect(restartText('calm', 1, 20)).toBe('Moved. Back to 20s');
+    expect(restartText('bestie', 1, 20)).toBe('Caught you. Back to 20');
+    expect(restartText('unhinged', 2, 30)).toBe('Again?? 30 more');
+    expect(restartText('unhinged', 3, 20)).toBe('I SAW THAT. 20 more');
+    for (const v of ['calm', 'bestie', 'unhinged'] as const) {
+      for (const n of [1, 2]) expect(restartText(v, n, 120).length).toBeLessThanOrEqual(24);
+    }
   });
 });

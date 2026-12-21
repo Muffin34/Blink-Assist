@@ -46,7 +46,7 @@ All numbers are defaults the user can change in Settings.
 | Clock resets after no input for | 5 min |
 | Snooze length | 5 min |
 | Delay after leaving fullscreen before a held reminder shows | 10 s |
-| Card gives up (logged *missed*) if input continues for | 2 min |
+| Card gives up (logged *missed*) if input continues for | 2 min (with strict breaks: 2 min after the card appeared) |
 | Stand-up break (off by default), after this much screen time | 2 h, lasting 2 min |
 | Watching a video counts as screen time | on |
 
@@ -69,7 +69,7 @@ All numbers are defaults the user can change in Settings.
 - **Counting:** checked every 5 s. Adds elapsed time only if the last input was under 60 s ago.
 - **Idle:** reached after 5 min with no input. `active_secs` resets to 0. Lock screen, sleep and a jump in clock time all count as idle.
 - **Held:** the reminder came due while a fullscreen/quiet state was active. It shows 10 s after that state ends.
-- **Breaking:** the card is visible. The countdown ticks every 250 ms. With *pause on input* on (the default), any input in the last second pauses it.
+- **Breaking:** the card is visible. The countdown ticks every 250 ms. With *pause on input* on (the default), any input in the last second pauses it. With *strict breaks* on (the default, v0.4.2), input that happens more than 5 s after an eye break's card appeared starts the countdown again from the full break; the countdown holds there while the input goes on, and each burst of input counts as one restart (shown on the card: Specs frowns and wags a finger, and the status says so in the chosen voice). Input in the first 5 s only pauses. A strict card still up 2 minutes after it appeared is *missed*. Stand-up breaks are never strict.
 - Quiet detection uses `SHQueryUserNotificationState`: `QUNS_BUSY` (fullscreen app), `QUNS_RUNNING_D3D_FULL_SCREEN` (exclusive-mode game) and `QUNS_PRESENTATION_MODE`, if that setting is on. It never reads window titles or process names.
 - `QUNS_QUIET_TIME` is ignored: Microsoft defines it as the first hour after a new account first signs in, not Do Not Disturb. Windows does not report Do Not Disturb / Focus through this call, and the only other source is undocumented. **Respecting Do Not Disturb is therefore not in v1** unless a documented way is found when testing on Windows.
 - The scheduler's clock is `GetTickCount64`, the same clock as the last-input time; it keeps running through sleep, so waking up resets the count.
@@ -300,6 +300,7 @@ Each milestone ends with its checks passing and a commit.
 | M11 | Streaks with a free weekly miss, 14 badges, the Specs page and wardrobe, weekly Wrapped card | Rust tests for streaks, badges and Wrapped; Playwright for the pages |
 | M12 | Specs in the tray icon, docs, review, release v0.3.0 | CI green; release published |
 | M13 | Break exercises, eye facts, stand-up break, watching and away detection, personal records, Sunday recap, Specs' room; release v0.4.0 | Rust, Vitest and Playwright tests; CI green; release published |
+| M14 | Strict breaks: input after a 5 s grace restarts an eye break; release v0.4.2 | Rust and Playwright tests; CI green; release published |
 
 **Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
 
@@ -309,7 +310,7 @@ Each milestone ends with its checks passing and a commit.
 
 - Windows 10/11 only for v1.
 - **Pause on input** is on by default, so a break only counts if the user actually looks away.
-- A card ignored for 2 minutes of continuous input disappears and is logged as **missed**.
+- A card ignored for 2 minutes of continuous input disappears and is logged as **missed**. With **strict breaks** (on by default from v0.4.2), any input after a 5 s grace starts an eye break's 20 seconds again, and the card is missed 2 minutes after it appeared.
 - Fullscreen reminders are **held, not dropped**. They show 10 s after leaving fullscreen.
 - Windows Do Not Disturb / Focus sessions are **not** detected in v1 (no documented way to read them; see section 2). Fullscreen, games and presentations are.
 - The tray menu is native for zero overhead, styled by Windows rather than custom.

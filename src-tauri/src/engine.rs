@@ -194,7 +194,7 @@ mod tests {
                 tx.send(e).unwrap();
             }
         });
-        engine.command(|s, _| s.take_break_now());
+        engine.command(|s, now| s.take_break_now(now));
         engine.command(|s, now| s.pause(Some(now + 60_000)));
         let got: Vec<_> = rx.iter().take(2).collect();
         assert_eq!(got, [Event::Show, Event::Hide(Outcome::Interrupted)]);
@@ -216,7 +216,7 @@ mod tests {
         let engine = Engine::start(Typing, |_| {});
         // Let the thread start its 5 s sleep, then start a card.
         thread::sleep(Duration::from_millis(50));
-        engine.command(|s, _| s.take_break_now());
+        engine.command(|s, now| s.take_break_now(now));
         thread::sleep(Duration::from_millis(600));
         let g = lock(&engine.shared.inner);
         // The thread woke and ticked at least once while the user kept typing: the input run

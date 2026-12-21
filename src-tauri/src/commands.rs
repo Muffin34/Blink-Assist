@@ -462,7 +462,8 @@ pub fn play_test_sound() -> bool {
 /// "Show me a reminder" on the Welcome window, and the dashboard's take-a-break button.
 #[tauri::command]
 pub async fn take_break_now(app: AppHandle) {
-    app.state::<Engine>().command(|s, _| s.take_break_now());
+    app.state::<Engine>()
+        .command(|s, now| s.take_break_now(now));
 }
 
 #[cfg(test)]

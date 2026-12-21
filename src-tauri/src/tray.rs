@@ -176,7 +176,7 @@ fn build_menu(app: &AppHandle, view: &TrayView, today: &str) -> tauri::Result<Bu
 fn on_menu(app: &AppHandle, id: &str) {
     let engine = app.state::<Engine>();
     match id {
-        "break_now" => engine.command(|s, _| s.take_break_now()),
+        "break_now" => engine.command(|s, now| s.take_break_now(now)),
         "pause30" => engine.command(|s, now| s.pause(Some(now + 30 * MIN))),
         "pause60" => engine.command(|s, now| s.pause(Some(now + 60 * MIN))),
         "pause_tomorrow" => {

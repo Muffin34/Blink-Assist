@@ -7,7 +7,7 @@
  * security policy blocks inline styles. Animation comes from classes styled in specs.css.
  */
 
-export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud' | 'blink' | 'palm' | 'stretch';
+export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud' | 'blink' | 'palm' | 'stretch' | 'caught';
 
 export type FrameColor = 'classic' | 'coral' | 'mint' | 'gold';
 export type CapColor = 'navy' | 'plum' | 'sunset';
@@ -76,6 +76,8 @@ interface Pose {
   zzz?: boolean;
   /** Hands drawn over the glasses (palming), so they go on top of the lenses. */
   cover?: boolean;
+  /** Stern eyebrows, angled down to the middle (caught you). */
+  brows?: boolean;
 }
 
 const POSES: Record<Mood, Pose> = {
@@ -90,6 +92,8 @@ const POSES: Record<Mood, Pose> = {
   blink: { eye: 'open', dx: 0, dy: 0, mouth: 'smile', armL: 18, armR: -18 },
   // Eyes shut, warm hands cupped over the glasses.
   palm: { eye: 'sleep', dx: 0, dy: 0, mouth: 'smile', armL: 0, armR: 0, cover: true },
+  // Caught you: looking right at you, wagging a finger (strict breaks).
+  caught: { eye: 'open', dx: 0, dy: 1, mouth: 'o', armL: 12, armR: -172, brows: true },
   // Both arms up: the stand-up break.
   stretch: { eye: 'happy', dx: 0, dy: 0, mouth: 'open', armL: 165, armR: -165 },
 };
@@ -213,6 +217,10 @@ export function specsSvg(opts: SpecsOptions): string {
       `<ellipse cx="${LENS_L - 4}" cy="${LENS_Y - 5}" rx="3.2" ry="1.6" fill="#fff" opacity="0.7"/>`,
       `<ellipse cx="${LENS_R - 4}" cy="${LENS_Y - 5}" rx="3.2" ry="1.6" fill="#fff" opacity="0.7"/>`,
     );
+  }
+  if (p.brows) {
+    const d = `M${LENS_L - 11} ${LENS_Y - 20} L${LENS_L + 5} ${LENS_Y - 16} M${LENS_R + 11} ${LENS_Y - 20} L${LENS_R - 5} ${LENS_Y - 16}`;
+    parts.push(`<path d="${d}" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" fill="none"/>`);
   }
   if (p.cover) {
     // Cupped hands over both lenses, reaching up from the sides.

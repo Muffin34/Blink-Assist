@@ -24,6 +24,11 @@ media.addEventListener('change', applyTheme);
 
 const show = (s: CardState | null) => {
   if (!s) return;
+  // A new break can arrive in the window still showing the last one's pill: start its look
+  // afresh, so it doesn't inherit the last card's words, hello or "caught you".
+  if (last && s.phase === 'run' && (last.phase === 'done' || s.number !== last.number)) {
+    Object.assign(look, { ...newLook(new Date(), Math.random), hour: look.hour, month: look.month });
+  }
   // The app numbers each card shown, for the exercise and fact rotation.
   look.number = s.number;
   last = s;

@@ -301,6 +301,7 @@ Each milestone ends with its checks passing and a commit.
 | M12 | Specs in the tray icon, docs, review, release v0.3.0 | CI green; release published |
 | M13 | Break exercises, eye facts, stand-up break, watching and away detection, personal records, Sunday recap, Specs' room; release v0.4.0 | Rust, Vitest and Playwright tests; CI green; release published |
 | M14 | Strict breaks: input after a 5 s grace restarts an eye break; release v0.4.2 | Rust and Playwright tests; CI green; release published |
+| M15 | A livelier Specs: eyes follow the pointer, escalating moods on restarts, greetings, a daily prop, the end cheer, a wake-up tray icon, count-ups, an interactive room and stickers; release v0.5.0 | Rust, unit and Playwright tests; card bundle under 14 KB; CI green; release published |
 
 **Build note:** this cloud workspace is Linux. The Windows installer is built and tested by GitHub Actions on a Windows runner, and the owner tests it on their PC.
 

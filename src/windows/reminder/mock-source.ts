@@ -31,6 +31,20 @@ export function startMock(onState: (s: CardState) => void) {
   const shownAt = performance.now();
   let restarts = 0;
   let restarting = false;
+  // ?back tries the hello after time away; ?taken=6&due=7 a day so far (taken, due).
+  const back = params.has('back');
+  const dayTaken = Math.max(0, Number(params.get('taken') ?? 2) || 0);
+  const dayDue = Math.max(dayTaken, Number(params.get('due') ?? 2) || 0);
+  // Where the pointer is, for Specs' eyes; the app reads it system-wide.
+  let pointer: [number, number] | null = null;
+  const gaze = (): [number, number] | null => {
+    const m = document.getElementById('mascot')?.getBoundingClientRect();
+    if (!pointer || !m) return null;
+    const dx = pointer[0] - (m.left + m.width / 2);
+    const dy = pointer[1] - (m.top + m.height / 2);
+    const len = Math.hypot(dx, dy);
+    return len < 1 ? null : [Math.round((dx / len) * 100), Math.round((dy / len) * 100)];
+  };
 
   const emit = (paused = false) =>
     onState({
@@ -52,10 +66,17 @@ export function startMock(onState: (s: CardState) => void) {
       // ?card=1 tries a card number (the app counts them).
       number: Math.max(0, Math.floor(Number(params.get('card')) || 0)),
       restarts,
+      back,
+      dayTaken,
+      dayDue,
+      gaze: paused ? gaze() : null,
     });
 
   const onInput = () => (lastInput = performance.now());
-  window.addEventListener('mousemove', onInput);
+  window.addEventListener('mousemove', (e) => {
+    pointer = [e.clientX, e.clientY];
+    onInput();
+  });
   window.addEventListener('keydown', onInput);
 
   const timer = setInterval(() => {

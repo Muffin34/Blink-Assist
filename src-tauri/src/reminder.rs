@@ -7,6 +7,7 @@
 //! is destroyed when the break ends, which releases the WebView's memory.
 
 use crate::Hardened;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
@@ -83,6 +84,43 @@ pub struct CardState {
     pub number: u64,
     /// Strict breaks: how many times input started this card's countdown again.
     pub restarts: u32,
+    /// The first card since you came back from being away.
+    pub back: bool,
+    /// Today so far: breaks taken, and breaks that came due (taken, skipped or missed).
+    pub day_taken: u32,
+    pub day_due: u32,
+    /// Which way the pointer is from Specs, as a unit vector times 100 (x right, y down),
+    /// while you are using it; `None` otherwise. Specs' eyes follow it.
+    pub gaze: Option<[i8; 2]>,
+}
+
+/// Today's totals, kept up to date by the history thread for the next card.
+static DAY_TAKEN: AtomicU32 = AtomicU32::new(0);
+static DAY_DUE: AtomicU32 = AtomicU32::new(0);
+
+/// Called whenever today's totals change.
+pub fn set_day(taken: u32, due: u32) {
+    DAY_TAKEN.store(taken, Ordering::Relaxed);
+    DAY_DUE.store(due, Ordering::Relaxed);
+}
+
+/// Where Specs sits in the card window, in logical pixels from its top-left corner.
+const SPECS_AT: (f64, f64) = (52.0, 50.0);
+
+/// The pointer's direction from Specs on the card. Read only while you are using the mouse
+/// or keyboard during a break, four times a second at most.
+fn gaze(app: &AppHandle, w: &tauri::WebviewWindow) -> Option<[i8; 2]> {
+    let c = app.cursor_position().ok()?;
+    let p = w.outer_position().ok()?;
+    let scale = w.scale_factor().ok()?;
+    let dx = c.x - (f64::from(p.x) + SPECS_AT.0 * scale);
+    let dy = c.y - (f64::from(p.y) + SPECS_AT.1 * scale);
+    let len = dx.hypot(dy);
+    if len < 1.0 {
+        return None;
+    }
+    let unit = |v: f64| (v / len * 100.0).round().clamp(-100.0, 100.0) as i8;
+    Some([unit(dx), unit(dy)])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -126,6 +164,10 @@ pub fn running(u: &Update) -> Option<CardState> {
             facts: true,
             number: 0,
             restarts: u.break_info.restarts,
+            back: u.break_info.back,
+            day_taken: 0,
+            day_due: 0,
+            gaze: None,
         }),
         _ => None,
     }
@@ -158,6 +200,10 @@ pub fn finished(outcome: Outcome, config: &Config) -> Option<CardState> {
         facts: true,
         number: 0,
         restarts: 0,
+        back: false,
+        day_taken: 0,
+        day_due: 0,
+        gaze: None,
     })
 }
 
@@ -314,8 +360,16 @@ fn current(app: &AppHandle, card: &Card) -> Option<tauri::WebviewWindow> {
 
 fn send(app: &AppHandle, card: &Card, state: Option<CardState>) {
     if let (Some(s), Some(label)) = (state, card.label.as_deref()) {
+        let gaze = if s.paused {
+            app.get_webview_window(label).and_then(|w| gaze(app, &w))
+        } else {
+            None
+        };
         let s = CardState {
             number: card.number,
+            day_taken: DAY_TAKEN.load(Ordering::Relaxed),
+            day_due: DAY_DUE.load(Ordering::Relaxed),
+            gaze,
             ..s
         };
         let _ = app.emit_to(label, "reminder", with_look(app, s));
@@ -602,10 +656,14 @@ mod tests {
         assert_eq!(
             keys,
             [
+                "back",
                 "breakMs",
                 "breathing",
+                "dayDue",
+                "dayTaken",
                 "exercises",
                 "facts",
+                "gaze",
                 "heldMinutes",
                 "kind",
                 "nextMinutes",

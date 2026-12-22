@@ -1,4 +1,5 @@
-import { DEFAULT_OUTFIT, isNightcapHour, specsSvg, type Mood, type Outfit } from '../../lib/specs';
+import { DEFAULT_OUTFIT, isNightcapHour, specsSvg, type Mood, type Outfit, type Prop } from '../../lib/specs';
+import { caughtMood, gazeOffset, greeting, GREET_MS, propFor, type Greeting } from './alive';
 import { cardTitle, eyePrompt, keepText, pausedText, pillText as voicedPill, restartText, type Outcome, type Voice } from '../../lib/voice';
 import { factAt } from '../../lib/facts';
 import { plural } from '../../lib/format';
@@ -38,6 +39,13 @@ export interface CardState {
   number: number;
   /** Strict breaks: how many times input started the countdown again. */
   restarts: number;
+  /** The first card since you came back from being away. */
+  back: boolean;
+  /** Today so far: breaks taken, and breaks that came due. */
+  dayTaken: number;
+  dayDue: number;
+  /** Which way the pointer is from Specs while you use it (a unit vector times 100). */
+  gaze: [number, number] | null;
 }
 
 /** A hold this long earns a "that was a long one" card. Matches reminder.rs. */
@@ -141,13 +149,18 @@ export function linesFor(
         title: long ? 'That was a long one' : cardTitle(voice, look.r1),
         prompt: long
           ? `That was ${duration(s.heldMinutes)} without a break. Look far away and blink slowly.`
-          : `${eyePrompt(look.r2)} Blink slowly a few times.`,
+          : withBlink(eyePrompt(look.r2)),
         status,
         mood: away,
         breathing,
       };
     }
   }
+}
+
+/** An eye prompt, with a word about blinking unless it already has one. */
+export function withBlink(prompt: string): string {
+  return /blink/i.test(prompt) ? prompt : `${prompt} Blink slowly a few times.`;
 }
 
 export function themeFor(night: boolean | null, systemDark: boolean): 'day' | 'night' {
@@ -215,20 +228,32 @@ interface CardLook {
   /** Restarts seen so far, and when the last one was seen. */
   restarts: number;
   caughtAt: number | null;
+  /** What Specs has with him today. */
+  prop: Prop | null;
+  /** His first words, picked when the card first shows; undefined until then. */
+  greet?: Greeting | null;
 }
 
 export function newLook(now: Date = new Date(), rand: () => number = Math.random, number = 0): CardLook {
-  return { r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null, number, restarts: 0, caughtAt: null };
+  return {
+    r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null,
+    number, restarts: 0, caughtAt: null, prop: propFor(now),
+  };
 }
 
 // The last Specs drawn, so the drawing (and its animations) is only replaced when it changes.
 const drawn = new WeakMap<Element, string>();
 
-function drawSpecs(el: Element, mood: Mood, outfit: Outfit, nightcap: boolean, size: number): void {
-  const key = `${mood}|${JSON.stringify(outfit)}|${nightcap}|${size}`;
+function drawSpecs(el: Element, mood: Mood, outfit: Outfit, nightcap: boolean, size: number, prop: Prop | null): void {
+  const key = `${mood}|${JSON.stringify(outfit)}|${nightcap}|${size}|${prop}`;
   if (drawn.get(el) === key) return;
   drawn.set(el, key);
-  el.innerHTML = specsSvg({ mood, outfit, nightcap, size });
+  el.innerHTML = specsSvg({ mood, outfit, nightcap, size, prop: prop ?? undefined });
+}
+
+/** The last three seconds of a running eye break: the countdown bounces each second. */
+export function isFinal(s: Pick<CardState, 'phase' | 'paused' | 'kind' | 'remainingMs' | 'breakMs'>): boolean {
+  return s.phase === 'run' && !s.paused && s.kind !== 'standup' && s.remainingMs < s.breakMs && secondsLeft(s.remainingMs) <= 3;
 }
 
 /** Writes text only when it changed: most of the card is the same from tick to tick. */
@@ -245,12 +270,15 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   const nightcap = isNightcapHour(look.hour);
   if (look.shownAt === null) look.shownAt = now;
   const shownMs = now - look.shownAt;
+  if (look.greet === undefined) {
+    look.greet = greeting(voice, { back: !!s.back, dayTaken: s.dayTaken ?? 0, dayDue: s.dayDue ?? 0 }, look.hour);
+  }
 
   if (s.phase === 'done' && s.outcome) {
     card.hidden = true;
     pill.hidden = false;
     pill.dataset.outcome = s.outcome;
-    drawSpecs(doc.getElementById('pill-specs')!, moodFor(s, shownMs), outfit, nightcap, 40);
+    drawSpecs(doc.getElementById('pill-specs')!, moodFor(s, shownMs), outfit, nightcap, 40, look.prop);
     setText(doc, 'pill-text', pillText(s.outcome, s.nextMinutes, voice));
     return;
   }
@@ -277,9 +305,18 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   );
   if (caught) {
     lines.status = restartText(voice, restarts, Math.round(s.breakMs / 1000));
-    lines.mood = 'caught';
+    lines.mood = caughtMood(restarts);
     lines.breathing = false;
+  } else if (look.greet && shownMs < GREET_MS && !s.paused) {
+    lines.status = look.greet.text;
+    if (lines.mood === 'away' && look.greet.mood !== 'hello') lines.mood = look.greet.mood;
   }
+  const mascot = doc.getElementById('mascot')!;
+  const [gx, gy] = gazeOffset(s.paused ? s.gaze : null);
+  mascot.style.setProperty('--gx', `${gx}px`);
+  mascot.style.setProperty('--gy', `${gy}px`);
+  card.classList.toggle('final', isFinal({ ...s, kind: s.kind ?? 'eyes' }));
+  card.classList.toggle('yawning', nightcap);
   card.classList.toggle('caught', caught);
   card.classList.toggle('breathing', lines.breathing);
   card.dataset.activity = s.kind === 'standup' ? 'standup' : activity;
@@ -287,7 +324,7 @@ export function render(s: CardState, look: CardLook, now: number, doc: Document 
   card.classList.toggle('reverse', activity === 'eight' && s.breakMs - s.remainingMs >= s.breakMs / 2);
   card.dataset.tod = timeOfDay(look.hour);
   card.classList.toggle('snow', look.month === 11);
-  drawSpecs(doc.getElementById('mascot')!, lines.mood, outfit, nightcap, 56);
+  drawSpecs(mascot, lines.mood, outfit, nightcap, 56, look.prop);
   setText(doc, 'title', lines.title);
   setText(doc, 'prompt', lines.prompt);
   const fact = doc.getElementById('fact')!;

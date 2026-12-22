@@ -193,6 +193,7 @@ fn open_history(app: &tauri::AppHandle) -> Option<std::sync::Arc<history::Histor
     };
     let handle = app.clone();
     let on_change = move |t: stats::DayTotals| {
+        reminder::set_day(t.taken, t.due);
         let line = history::today_line(&t);
         let h = handle.clone();
         let _ = handle.run_on_main_thread(move || tray::set_today(&h, line));

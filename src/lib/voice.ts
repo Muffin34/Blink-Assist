@@ -85,11 +85,23 @@ export function pausedText(voice: Voice): string {
  * break's length. Short: it shares a line with the buttons. */
 export function restartText(voice: Voice, n: number, secs: number): string {
   const lines = {
-    calm: [`Moved. Back to ${secs}s`, `Starting over: ${secs}s`],
-    bestie: [`Caught you. Back to ${secs}`, `Bestie. Back to ${secs}s`],
-    unhinged: [`I SAW THAT. ${secs} more`, `Again?? ${secs} more`],
+    calm: [`Moved. Back to ${secs}s`, `Starting over: ${secs}s`, `Sigh. ${secs}s again`],
+    bestie: [`Caught you. Back to ${secs}`, `Bestie. Back to ${secs}s`, `I'm not mad. ${secs}s`],
+    unhinged: [`I SAW THAT. ${secs} more`, `Again?? ${secs} more`, `UNBELIEVABLE. ${secs}`],
   }[voice];
-  return lines[(Math.max(1, n) - 1) % lines.length];
+  return lines[Math.min(Math.max(1, n), lines.length) - 1];
+}
+
+export type DayFeel = 'good' | 'rough';
+
+/** Specs' first words on a card. Short: they show in the status line, beside the buttons. */
+export function greetText(voice: Voice, why: 'back' | 'morning' | 'first' | DayFeel, taken: number): string {
+  const t = {
+    calm: { back: 'Welcome back', morning: 'Good morning', first: 'First one today', good: `${taken} today. Nice`, rough: 'This one counts' },
+    bestie: { back: 'Oh hey, you\u2019re back!', morning: 'Morning, bestie!', first: 'First one today!', good: `${taken} today, look at you`, rough: 'We skipped a few, huh?' },
+    unhinged: { back: 'YOU\u2019RE BACK', morning: 'RISE AND BLINK', first: 'ROUND ONE. FIGHT', good: `${taken} TODAY. UNSTOPPABLE`, rough: 'SKIPPED A LOT. NOT THIS' },
+  }[voice];
+  return t[why];
 }
 
 export function keepText(voice: Voice): string {

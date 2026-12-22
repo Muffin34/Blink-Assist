@@ -7,7 +7,7 @@
  * security policy blocks inline styles. Animation comes from classes styled in specs.css.
  */
 
-export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud' | 'blink' | 'palm' | 'stretch' | 'caught';
+export type Mood = 'hello' | 'away' | 'peek' | 'done' | 'skip' | 'snooze' | 'proud' | 'blink' | 'palm' | 'stretch' | 'caught' | 'cross' | 'sulk';
 
 export type FrameColor = 'classic' | 'coral' | 'mint' | 'gold';
 export type CapColor = 'navy' | 'plum' | 'sunset';
@@ -42,7 +42,11 @@ interface SpecsOptions {
   plantStage?: number;
   /** An accessible name; without one the drawing is hidden from screen readers. */
   label?: string;
+  /** Something of the day: a mug of tea, a flower on his head, or a balloon. */
+  prop?: Prop;
 }
+
+export type Prop = 'mug' | 'flower' | 'balloon';
 
 const BODY = '#8db7d6';
 const LINE = '#2f5b78';
@@ -76,8 +80,10 @@ interface Pose {
   zzz?: boolean;
   /** Hands drawn over the glasses (palming), so they go on top of the lenses. */
   cover?: boolean;
-  /** Stern eyebrows, angled down to the middle (caught you). */
-  brows?: boolean;
+  /** Eyebrows: stern (angled down to the middle) or sad (raised in the middle). */
+  brows?: boolean | 'sad';
+  /** Arms folded across the tummy, instead of at the sides. */
+  fold?: boolean;
 }
 
 const POSES: Record<Mood, Pose> = {
@@ -94,6 +100,10 @@ const POSES: Record<Mood, Pose> = {
   palm: { eye: 'sleep', dx: 0, dy: 0, mouth: 'smile', armL: 0, armR: 0, cover: true },
   // Caught you: looking right at you, wagging a finger (strict breaks).
   caught: { eye: 'open', dx: 0, dy: 1, mouth: 'o', armL: 12, armR: -172, brows: true },
+  // Caught twice: arms folded, not impressed.
+  cross: { eye: 'open', dx: 0, dy: 1, mouth: 'wobble', armL: 0, armR: 0, brows: true, fold: true },
+  // Three times or more: he gives up and sulks.
+  sulk: { eye: 'teary', dx: -2, dy: 3, mouth: 'wobble', armL: 4, armR: -4, brows: 'sad' },
   // Both arms up: the stand-up break.
   stretch: { eye: 'happy', dx: 0, dy: 0, mouth: 'open', armL: 165, armR: -165 },
 };
@@ -142,7 +152,7 @@ function eyes(p: Pose): string {
     `<circle cx="${cx - 1.8}" cy="${y + 2.6}" r="1.1" fill="#fff"/>`;
   const tear = big ? `<path d="M${LENS_L - 4} ${LENS_Y + 9} q-3.5 6 0 8 q3.5 -2 0 -8z" fill="#8fd0f5"/>` : '';
   return (
-    `<g class="sp-glance"><g class="sp-blink">${one(LENS_L + p.dx)}${one(LENS_R + p.dx)}</g></g>` + tear
+    `<g class="sp-look"><g class="sp-glance"><g class="sp-blink">${one(LENS_L + p.dx)}${one(LENS_R + p.dx)}</g></g></g>` + tear
   );
 }
 
@@ -166,6 +176,35 @@ function plant(stage: number): string {
     `<rect x="101" y="96" width="14" height="11" rx="3.5" fill="#d98b5f"/>` +
     `<rect x="99.5" y="94" width="17" height="4.5" rx="2.2" fill="#c47a50"/></g>`
   );
+}
+
+function prop(kind: Prop): string {
+  switch (kind) {
+    case 'mug':
+      // A mug of tea by his left foot, steaming.
+      return (
+        '<g class="sp-prop"><path d="M8 90 h13 v9 a4 4 0 0 1 -4 4 h-5 a4 4 0 0 1 -4 -4z" fill="#f7f3ea" stroke="#2f5b78" stroke-width="2"/>' +
+        '<path d="M21 92 a3.4 3.4 0 0 1 0 6.8" fill="none" stroke="#2f5b78" stroke-width="2"/>' +
+        '<path class="sp-steam" d="M12 86 q-2 -3 0 -6 M17 86 q2 -3 0 -6" fill="none" stroke="#9fb4c3" stroke-width="1.6" stroke-linecap="round"/></g>'
+      );
+    case 'flower':
+      // A daisy tucked into his tuft.
+      return (
+        '<g class="sp-prop"><circle cx="46" cy="28" r="3.2" fill="#fff" stroke="#e8c7cf" stroke-width="1"/>' +
+        '<circle cx="40" cy="26" r="3.2" fill="#fff" stroke="#e8c7cf" stroke-width="1"/>' +
+        '<circle cx="42" cy="32" r="3.2" fill="#fff" stroke="#e8c7cf" stroke-width="1"/>' +
+        '<circle cx="45" cy="22.6" r="3.2" fill="#fff" stroke="#e8c7cf" stroke-width="1"/>' +
+        '<circle cx="39" cy="21" r="3.2" fill="#fff" stroke="#e8c7cf" stroke-width="1"/>' +
+        '<circle cx="42.4" cy="26.4" r="3" fill="#f5c542"/></g>'
+      );
+    case 'balloon':
+      // A balloon on a string, tied to his right side.
+      return (
+        '<g class="sp-prop sp-balloon"><path d="M96 74 q8 -14 6 -34" fill="none" stroke="#2f5b78" stroke-width="1.2"/>' +
+        '<ellipse cx="103" cy="26" rx="9" ry="11" fill="#e0645a"/>' +
+        '<path d="M100 37 l3 3 l3 -3z" fill="#e0645a"/><ellipse cx="99.5" cy="21" rx="2.2" ry="3.4" fill="#fff" opacity="0.55"/></g>'
+      );
+  }
 }
 
 /** Specs as SVG markup. */
@@ -198,7 +237,13 @@ export function specsSvg(opts: SpecsOptions): string {
     );
   }
   // Arms after the body so they read as arms, not ears.
-  if (!p.cover) parts.push(arm('sp-arm-l', p.armL, 28), arm('sp-arm-r', p.armR, 92));
+  if (p.fold) {
+    // Folded arms: two stubby arms crossed over the tummy.
+    parts.push(
+      `<rect x="38" y="92" width="34" height="9" rx="4.5" transform="rotate(-9 55 96)" fill="${BODY}" stroke="${LINE}" stroke-width="2.5"/>`,
+      `<rect x="48" y="92" width="34" height="9" rx="4.5" transform="rotate(9 65 96)" fill="${BODY}" stroke="${LINE}" stroke-width="2.5"/>`,
+    );
+  } else if (!p.cover) parts.push(arm('sp-arm-l', p.armL, 28), arm('sp-arm-r', p.armR, 92));
   parts.push(
     `<ellipse cx="32" cy="80" rx="6" ry="3.5" fill="${BLUSH}"/>`,
     `<ellipse cx="88" cy="80" rx="6" ry="3.5" fill="${BLUSH}"/>`,
@@ -219,7 +264,9 @@ export function specsSvg(opts: SpecsOptions): string {
     );
   }
   if (p.brows) {
-    const d = `M${LENS_L - 11} ${LENS_Y - 20} L${LENS_L + 5} ${LENS_Y - 16} M${LENS_R + 11} ${LENS_Y - 20} L${LENS_R - 5} ${LENS_Y - 16}`;
+    // Stern: high at the outside, low in the middle. Sad: the other way round.
+    const [o, i] = p.brows === 'sad' ? [LENS_Y - 16, LENS_Y - 21] : [LENS_Y - 20, LENS_Y - 16];
+    const d = `M${LENS_L - 11} ${o} L${LENS_L + 5} ${i} M${LENS_R + 11} ${o} L${LENS_R - 5} ${i}`;
     parts.push(`<path d="${d}" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" fill="none"/>`);
   }
   if (p.cover) {
@@ -232,7 +279,7 @@ export function specsSvg(opts: SpecsOptions): string {
     parts.push(`<circle cx="${LENS_R + 8}" cy="${LENS_Y - 9}" r="1.6" fill="#fff6c8"/>`);
   }
   parts.push(
-    `<path d="${m.d}" stroke="${INK}" stroke-width="2.6" fill="${m.fill}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path class="sp-mouth" d="${m.d}" stroke="${INK}" stroke-width="2.6" fill="${m.fill}" stroke-linecap="round" stroke-linejoin="round"/>`,
   );
   // Headwear: the nightcap wins over the beanie at night.
   if (opts.nightcap) {
@@ -248,6 +295,7 @@ export function specsSvg(opts: SpecsOptions): string {
       `<circle cx="60" cy="11" r="6" fill="#fff3d6"/>`,
     );
   }
+  if (opts.prop) parts.push(prop(opts.prop));
   parts.push('</g></g>');
   if (p.party) {
     parts.push(

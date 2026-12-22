@@ -13,6 +13,12 @@
 .specs--blink .sp-blink { animation: sp-slow-blink 2s ease-in-out infinite; }
 .specs--palm .sp-bob { animation: sp-drift 4s ease-in-out infinite; }
 .specs--caught .sp-arm-r { transform-origin: 92px 70px; animation: sp-wag 0.2s ease-in-out 8 alternate; }
+.specs--cross .sp-bob { animation-duration: 1.4s; }
+.specs--sulk .sp-bob { animation: sp-drift 5s ease-in-out infinite; }
+.specs .sp-look { transform: translate(var(--gx, 0px), var(--gy, 0px)); transition: transform 0.25s ease-out; }
+.specs .sp-steam { animation: sp-steam 2.4s ease-in-out infinite; }
+.specs .sp-balloon { transform-origin: 96px 74px; animation: sp-sway 4s ease-in-out infinite; }
+.yawning .specs--away .sp-mouth, .yawning .specs--blink .sp-mouth { transform-box: fill-box; transform-origin: center; animation: sp-yawn 9s ease-in-out infinite; }
 .specs--stretch .sp-bob { transform-origin: 60px 100px; animation: sp-sway 2.4s ease-in-out infinite; }
 
 @keyframes sp-bob { 50% { transform: translateY(-2px); } }
@@ -26,6 +32,8 @@
 @keyframes sp-drift { 50% { transform: translateY(-3px); } }
 @keyframes sp-slow-blink { 0%, 30%, 100% { transform: scaleY(1); } 45%, 60% { transform: scaleY(0.08); } }
 @keyframes sp-wag { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
+@keyframes sp-steam { 0%, 100% { opacity: 0.2; transform: translateY(1px); } 50% { opacity: 0.9; transform: translateY(-2px); } }
+@keyframes sp-yawn { 0%, 70%, 100% { transform: scale(1); } 76%, 86% { transform: scale(1.8, 2.6); } }
 @keyframes sp-sway { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
 
 @media (prefers-reduced-motion: reduce) {

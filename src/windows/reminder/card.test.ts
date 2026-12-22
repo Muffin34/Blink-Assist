@@ -1,6 +1,7 @@
 import { restartText } from '../../lib/voice';
+import { propFor } from './alive';
 import { describe, expect, it } from 'vitest';
-import { HELLO_MS, moodFor, newLook, pillText, progress, secondsLeft, themeFor, timeOfDay } from './card';
+import { HELLO_MS, withBlink, moodFor, newLook, pillText, progress, secondsLeft, themeFor, timeOfDay } from './card';
 
 describe('reminder card', () => {
   it('rounds seconds up', () => {
@@ -42,7 +43,7 @@ describe('reminder card', () => {
       'night', 'morning', 'morning', 'day', 'day', 'evening', 'evening', 'night', 'night',
     ]);
     const look = newLook(new Date(2026, 11, 24, 22, 5), () => 0.5);
-    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0, restarts: 0, caughtAt: null });
+    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0, restarts: 0, caughtAt: null, prop: propFor(new Date(2026, 11, 24)) });
   });
 
   it('follows the Appearance setting, or Windows when it says nothing', () => {
@@ -56,9 +57,15 @@ describe('reminder card', () => {
     expect(restartText('calm', 1, 20)).toBe('Moved. Back to 20s');
     expect(restartText('bestie', 1, 20)).toBe('Caught you. Back to 20');
     expect(restartText('unhinged', 2, 30)).toBe('Again?? 30 more');
-    expect(restartText('unhinged', 3, 20)).toBe('I SAW THAT. 20 more');
+    expect(restartText('unhinged', 3, 20)).toBe('UNBELIEVABLE. 20');
+    expect(restartText('calm', 9, 20)).toBe('Sigh. 20s again');
     for (const v of ['calm', 'bestie', 'unhinged'] as const) {
-      for (const n of [1, 2]) expect(restartText(v, n, 120).length).toBeLessThanOrEqual(24);
+      for (const n of [1, 2, 3]) expect(restartText(v, n, 120).length).toBeLessThanOrEqual(24);
     }
+  });
+
+  it('asks for blinks once', () => {
+    expect(withBlink('Look at the far wall and blink slowly five times.')).toBe('Look at the far wall and blink slowly five times.');
+    expect(withBlink('Find the farthest thing.')).toBe('Find the farthest thing. Blink slowly a few times.');
   });
 });

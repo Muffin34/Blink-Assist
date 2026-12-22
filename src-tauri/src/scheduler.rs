@@ -125,6 +125,8 @@ pub struct BreakInfo {
     /// Strict breaks: how many times input started the countdown again. One burst of input
     /// is one restart, however long it lasts.
     pub restarts: u32,
+    /// The first card since you came back from being away (5 minutes or more).
+    pub back: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -146,6 +148,8 @@ pub struct Scheduler {
     shown_at: u64,
     /// Strict breaks: the last tick started the countdown again (input is still going).
     restarting: bool,
+    /// You were away since the last card: the next one says hello again.
+    was_away: bool,
 }
 
 impl Scheduler {
@@ -161,6 +165,7 @@ impl Scheduler {
             current: BreakInfo::default(),
             shown_at: 0,
             restarting: false,
+            was_away: false,
         }
     }
 
@@ -459,14 +464,17 @@ impl Scheduler {
             BreakInfo {
                 standup,
                 held_ms,
-                restarts: 0,
+                ..BreakInfo::default()
             },
             now_ms,
         )
     }
 
     fn begin(&mut self, info: BreakInfo, now_ms: u64) -> Event {
-        self.current = info;
+        self.current = BreakInfo {
+            back: std::mem::take(&mut self.was_away),
+            ..info
+        };
         self.shown_at = now_ms;
         self.restarting = false;
         self.state = State::Breaking {
@@ -497,6 +505,7 @@ impl Scheduler {
         self.active_ms = 0;
         // Away for a while is a real rest: the stand-up clock starts again too.
         self.since_standup_ms = 0;
+        self.was_away = true;
         self.held_since = None;
     }
 }
@@ -669,6 +678,27 @@ mod tests {
         assert_eq!(sim.events.pop(), Some(Event::Show));
         sim.run(SEC, 250, true);
         assert_eq!(sim.s.current_break().restarts, 0);
+    }
+
+    #[test]
+    fn the_first_card_after_being_away_says_so_once() {
+        let mut sim = Sim::new();
+        sim.reach_break();
+        assert!(
+            !sim.s.current_break().back,
+            "no time away before the first card"
+        );
+        sim.events.extend(sim.s.skip());
+        sim.away_for(10 * MIN);
+        sim.events.clear();
+        sim.type_for(21 * MIN);
+        assert!(sim.events.contains(&Event::Show));
+        assert!(sim.s.current_break().back);
+        sim.events.extend(sim.s.skip());
+        sim.events.clear();
+        sim.type_for(21 * MIN);
+        assert!(sim.events.contains(&Event::Show));
+        assert!(!sim.s.current_break().back);
     }
 
     #[test]

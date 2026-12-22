@@ -18,6 +18,8 @@ const DASH: f32 = 2.4 * SCALE;
 const EYE_Y: f32 = 8.6 * SCALE;
 const EYE_DX: f32 = 2.0 * SCALE;
 const EYE_R: f32 = 1.15 * SCALE;
+/// Wide awake, just before a break.
+const EYE_R_WIDE: f32 = 1.5 * SCALE;
 const LID_LINE: f32 = 0.5 * SCALE;
 /// 4x4 samples per pixel for smooth edges.
 const SAMPLES: u32 = 4;
@@ -30,6 +32,9 @@ pub enum Icon {
     Paused,
     /// A fullscreen app is open and the reminder is held: a ring with a dot.
     Quiet,
+    /// Under a minute to the break: the ring is full and Specs wakes up, eyes wide, so the
+    /// card never comes out of nowhere.
+    Soon,
 }
 
 pub const PROGRESS_STEPS: u8 = 20;
@@ -83,19 +88,19 @@ pub fn lids(icon: Icon) -> f32 {
             f32::from(step.min(PROGRESS_STEPS).saturating_sub(half)) / f32::from(half) * 0.85
         }
         Icon::Paused => 1.0,
-        Icon::Quiet => 0.0,
+        Icon::Quiet | Icon::Soon => 0.0,
     }
 }
 
 /// Whether a point is on one of Specs' eyes, with the lids `lid` of the way down.
-fn on_eye(x: f32, y: f32, lid: f32) -> bool {
+fn on_eye(x: f32, y: f32, lid: f32, r: f32) -> bool {
     [CENTER - EYE_DX, CENTER + EYE_DX].iter().any(|&cx| {
         let (dx, dy) = (x - cx, y - EYE_Y);
         if lid >= 0.85 {
             // Closed: a short line across the eye.
-            dx.abs() <= EYE_R && dy.abs() <= LID_LINE
+            dx.abs() <= r && dy.abs() <= LID_LINE
         } else {
-            (dx * dx + dy * dy).sqrt() <= EYE_R && y >= EYE_Y - EYE_R + 2.0 * EYE_R * lid
+            (dx * dx + dy * dy).sqrt() <= r && y >= EYE_Y - r + 2.0 * r * lid
         }
     })
 }
@@ -104,10 +109,16 @@ fn on_eye(x: f32, y: f32, lid: f32) -> bool {
 fn sample(icon: Icon, x: f32, y: f32) -> Option<Layer> {
     let (dx, dy) = (x - CENTER, y - CENTER);
     let d = (dx * dx + dy * dy).sqrt();
-    if icon != Icon::Quiet && on_eye(x, y, lids(icon)) {
+    let r = if icon == Icon::Soon {
+        EYE_R_WIDE
+    } else {
+        EYE_R
+    };
+    if icon != Icon::Quiet && on_eye(x, y, lids(icon), r) {
         return Some(Layer::Accent);
     }
     match icon {
+        Icon::Soon => on_ring(d).then_some(Layer::Accent),
         Icon::Paused => {
             if !on_ring(d) {
                 return None;
@@ -321,6 +332,22 @@ mod tests {
         assert_eq!(pixel(&paused, top.0, top.1)[3], 0);
         assert!(pixel(&paused, mid.0, mid.1)[3] > 100);
         assert_eq!(lids(Icon::Quiet), 0.0);
+    }
+
+    #[test]
+    fn specs_wakes_up_just_before_a_break() {
+        let soon = render(Icon::Soon, false);
+        let sleepy = render(Icon::Progress(20), false);
+        // The top of the left eye is open again, and the eye is bigger than when awake.
+        assert_eq!(rgb(pixel(&soon, 12, 15)), LIGHT_ACCENT);
+        let edge = (11, 14);
+        assert!(
+            pixel(&soon, edge.0, edge.1)[3]
+                > pixel(&render(Icon::Progress(0), false), edge.0, edge.1)[3]
+        );
+        assert_eq!(pixel(&sleepy, 12, 15)[3], 0);
+        // The ring is full.
+        assert_eq!(rgb(pixel(&soon, TOP.0, TOP.1)), LIGHT_ACCENT);
     }
 
     #[test]

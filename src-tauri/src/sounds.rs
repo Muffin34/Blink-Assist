@@ -14,6 +14,8 @@ pub enum Cue {
     LookBack,
     /// You snoozed or skipped: the card goes.
     Dismiss,
+    /// Strict breaks: you moved, so the countdown starts over. Specs' little "uh-oh".
+    Caught,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -23,6 +25,7 @@ pub fn wav(cue: Cue) -> &'static [u8] {
         Cue::LookAway => include_bytes!("../sounds/look-away.wav"),
         Cue::LookBack => include_bytes!("../sounds/look-back.wav"),
         Cue::Dismiss => include_bytes!("../sounds/dismiss.wav"),
+        Cue::Caught => include_bytes!("../sounds/caught.wav"),
     }
 }
 
@@ -55,7 +58,13 @@ mod tests {
     /// Plain PCM WAVs that Windows plays as they are: mono, 16-bit, short and quiet.
     #[test]
     fn every_cue_is_a_short_clear_wav() {
-        for cue in [Cue::Appear, Cue::LookAway, Cue::LookBack, Cue::Dismiss] {
+        for cue in [
+            Cue::Appear,
+            Cue::LookAway,
+            Cue::LookBack,
+            Cue::Dismiss,
+            Cue::Caught,
+        ] {
             let w = wav(cue);
             assert_eq!(&w[0..4], b"RIFF", "{cue:?}");
             assert_eq!(&w[8..16], b"WAVEfmt ", "{cue:?}");

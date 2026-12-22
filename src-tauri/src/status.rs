@@ -45,10 +45,14 @@ pub fn view(state: State, active_ms: u64, interval_ms: u64, now_ms: u64) -> Tray
                 .checked_div(interval_ms)
                 .map_or(PROGRESS_STEPS, |s| s as u8);
             let next = interval_ms.saturating_sub(active_ms);
-            (
-                Icon::Progress(step),
-                format!("Next break in {}", duration(next)),
-            )
+            if next <= MIN {
+                (Icon::Soon, "Break in under a minute".into())
+            } else {
+                (
+                    Icon::Progress(step),
+                    format!("Next break in {}", duration(next)),
+                )
+            }
         }
         State::Idle => (
             Icon::Paused,
@@ -162,13 +166,14 @@ mod tests {
         assert!(!v.paused);
         assert_eq!(view(State::Counting, 0, I, 0).icon, Icon::Progress(0));
         assert_eq!(
-            view(State::Counting, I + MIN, I, 0).icon,
-            Icon::Progress(20)
+            view(State::Counting, I - MIN - 1, I, 0).status,
+            "Next break in 2 min"
         );
-        assert_eq!(
-            view(State::Counting, I - 1, I, 0).status,
-            "Next break in 1 min"
-        );
+        // The last minute: Specs wakes up.
+        let soon = view(State::Counting, I - MIN, I, 0);
+        assert_eq!(soon.icon, Icon::Soon);
+        assert_eq!(soon.status, "Break in under a minute");
+        assert_eq!(view(State::Counting, I + MIN, I, 0).icon, Icon::Soon);
     }
 
     #[test]

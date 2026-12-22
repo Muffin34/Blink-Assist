@@ -249,6 +249,8 @@ struct Card {
     counting: bool,
     /// The rotation number of the card on screen; 0 before the first card.
     number: u64,
+    /// Strict-break restarts already answered with Specs' "uh-oh".
+    restarts: u32,
 }
 
 /// Where the rotation starts when the app starts: a spot that changes from minute to
@@ -307,6 +309,7 @@ pub fn apply(app: &AppHandle, u: Update) {
             }
             card.shown_at = crate::activity::now_ms();
             card.counting = false;
+            card.restarts = 0;
             sound(app, Cue::Appear);
         }
         Some(Event::Hide(outcome)) => {
@@ -333,6 +336,10 @@ pub fn apply(app: &AppHandle, u: Update) {
         }
         None => {
             if let Some(running) = running(&u) {
+                if running.restarts > card.restarts {
+                    card.restarts = running.restarts;
+                    sound(app, Cue::Caught);
+                }
                 if !card.counting && running.remaining_ms < running.break_ms {
                     card.counting = true;
                     if look_away_cue(crate::activity::now_ms().saturating_sub(card.shown_at)) {

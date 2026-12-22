@@ -43,7 +43,7 @@ describe('reminder card', () => {
       'night', 'morning', 'morning', 'day', 'day', 'evening', 'evening', 'night', 'night',
     ]);
     const look = newLook(new Date(2026, 11, 24, 22, 5), () => 0.5);
-    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0, restarts: 0, caughtAt: null, prop: propFor(new Date(2026, 11, 24)) });
+    expect(look).toEqual({ r1: 0.5, r2: 0.5, hour: 22, month: 11, shownAt: null, breathFrom: null, number: 0, restarts: 0, caughtAt: null, prop: propFor(new Date(2026, 11, 24)), greet: undefined });
   });
 
   it('follows the Appearance setting, or Windows when it says nothing', () => {

@@ -52,8 +52,8 @@
     };
   }
 
-  // Seven stickers to a row on the board.
-  const at = (i: number) => ({ x: 128 + (i % 7) * 11, y: 26 + Math.floor(i / 7) * 16 });
+  // Eight stickers to a row on the board: two rows hold all of them.
+  const at = (i: number) => ({ x: 121.5 + (i % 8) * 11, y: 26 + Math.floor(i / 8) * 16 });
 </script>
 
 <div class="room" class:night>
@@ -63,10 +63,10 @@
     <rect class="skirting" y="164" width="320" height="4" />
 
     <g class="board" role="list" aria-label="Stickers">
-      <rect class="cork" x="117" y="10" width="86" height="48" rx="4" />
-      <circle class="pin" cx="124" cy="15" r="1.6" />
-      <circle class="pin" cx="196" cy="15" r="1.6" />
-      {#each stickers.slice(0, 14) as st, i (st.id)}
+      <rect class="cork" x="112" y="10" width="96" height="48" rx="4" />
+      <circle class="pin" cx="118" cy="15" r="1.6" />
+      <circle class="pin" cx="202" cy="15" r="1.6" />
+      {#each stickers as st, i (st.id)}
         {@const p = at(i)}
         <g class="sticker s{i % 4}" class:fresh={st.id === fresh} role="listitem" aria-label={st.title}>
           <title>{st.title}</title>
@@ -382,6 +382,9 @@
     .drops circle,
     .sticker.fresh {
       animation: none;
+    }
+    .glow {
+      transition: none;
     }
   }
   .rug {

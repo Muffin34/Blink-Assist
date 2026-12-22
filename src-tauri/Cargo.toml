@@ -1,6 +1,6 @@
 [package]
 name = "blink-assist"
-version = "0.4.2"
+version = "0.5.0"
 description = "A light tray app that reminds you to look away and blink (20-20-20)."
 edition = "2021"
 rust-version = "1.80"

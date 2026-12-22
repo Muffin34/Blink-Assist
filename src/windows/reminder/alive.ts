@@ -23,17 +23,18 @@ export interface Greeting {
   mood: Mood;
 }
 
-/** What Specs says first: hello again after time away, the first card of the day, or how
+/** What Specs says first: the first card of the day, hello again after time away, or how
  * the day is going. Null when there's nothing to add. */
 export function greeting(
   voice: Voice,
   s: { back: boolean; dayTaken: number; dayDue: number },
   hour: number,
 ): Greeting | null {
-  if (s.back) return { text: greetText(voice, 'back', s.dayTaken), mood: 'hello' };
+  // The first card of the day wins over "welcome back": overnight is time away too.
   if (s.dayDue === 0 && s.dayTaken === 0) {
     return { text: greetText(voice, hour < 12 ? 'morning' : 'first', 0), mood: 'hello' };
   }
+  if (s.back) return { text: greetText(voice, 'back', s.dayTaken), mood: 'hello' };
   const feel = dayFeel(s.dayTaken, s.dayDue);
   if (feel === 'good') return { text: greetText(voice, 'good', s.dayTaken), mood: 'done' };
   if (feel === 'rough') return { text: greetText(voice, 'rough', s.dayTaken), mood: 'sulk' };

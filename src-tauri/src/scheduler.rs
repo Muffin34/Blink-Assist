@@ -296,7 +296,7 @@ impl Scheduler {
             }
             State::Counting => {
                 if away {
-                    self.reset_to_idle();
+                    self.back_from_away();
                     return None;
                 }
                 self.active_ms += gain;
@@ -308,7 +308,7 @@ impl Scheduler {
             }
             State::Held { quiet_ended_at } => {
                 if away {
-                    self.reset_to_idle();
+                    self.back_from_away();
                     return None;
                 }
                 // Watching fullscreen is screen time too.
@@ -330,7 +330,7 @@ impl Scheduler {
             }
             State::Snoozed { until } => {
                 if away {
-                    self.reset_to_idle();
+                    self.back_from_away();
                     return None;
                 }
                 if s.now_ms >= until {
@@ -505,8 +505,13 @@ impl Scheduler {
         self.active_ms = 0;
         // Away for a while is a real rest: the stand-up clock starts again too.
         self.since_standup_ms = 0;
-        self.was_away = true;
         self.held_since = None;
+    }
+
+    /// You stepped away (not a pause you asked for): the next card says hello again.
+    fn back_from_away(&mut self) {
+        self.reset_to_idle();
+        self.was_away = true;
     }
 }
 
@@ -695,6 +700,14 @@ mod tests {
         assert!(sim.events.contains(&Event::Show));
         assert!(sim.s.current_break().back);
         sim.events.extend(sim.s.skip());
+        sim.events.clear();
+        sim.type_for(21 * MIN);
+        assert!(sim.events.contains(&Event::Show));
+        assert!(!sim.s.current_break().back);
+        // A pause you asked for is not time away.
+        sim.events.extend(sim.s.skip());
+        sim.s.pause(None);
+        sim.s.resume();
         sim.events.clear();
         sim.type_for(21 * MIN);
         assert!(sim.events.contains(&Event::Show));

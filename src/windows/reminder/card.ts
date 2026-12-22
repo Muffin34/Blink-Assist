@@ -237,7 +237,7 @@ interface CardLook {
 export function newLook(now: Date = new Date(), rand: () => number = Math.random, number = 0): CardLook {
   return {
     r1: rand(), r2: rand(), hour: now.getHours(), month: now.getMonth(), shownAt: null, breathFrom: null,
-    number, restarts: 0, caughtAt: null, prop: propFor(now),
+    number, restarts: 0, caughtAt: null, prop: propFor(now), greet: undefined,
   };
 }
 

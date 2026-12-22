@@ -17,8 +17,9 @@ describe('Specs on the card', () => {
     expect(dayFeel(3, 3)).toBeNull();
   });
 
-  it('greets you back first, then the first card of the day, then the day', () => {
-    expect(greeting('calm', { back: true, dayTaken: 0, dayDue: 0 }, 9)?.text).toBe('Welcome back');
+  it('greets the first card of the day, then you coming back, then the day', () => {
+    expect(greeting('calm', { back: true, dayTaken: 3, dayDue: 4 }, 9)?.text).toBe('Welcome back');
+    expect(greeting('calm', { back: true, dayTaken: 0, dayDue: 0 }, 9)?.text).toBe('Good morning');
     expect(greeting('calm', { back: false, dayTaken: 0, dayDue: 0 }, 9)?.text).toBe('Good morning');
     expect(greeting('calm', { back: false, dayTaken: 0, dayDue: 0 }, 14)?.text).toBe('First one today');
     expect(greeting('bestie', { back: false, dayTaken: 1, dayDue: 4 }, 14)).toEqual({ text: 'We skipped a few, huh?', mood: 'sulk' });

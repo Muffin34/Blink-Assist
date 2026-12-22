@@ -104,6 +104,15 @@ pub fn set_day(taken: u32, due: u32) {
     DAY_DUE.store(due, Ordering::Relaxed);
 }
 
+/// Adds today's totals, for Specs' greeting.
+fn with_day(s: CardState) -> CardState {
+    CardState {
+        day_taken: DAY_TAKEN.load(Ordering::Relaxed),
+        day_due: DAY_DUE.load(Ordering::Relaxed),
+        ..s
+    }
+}
+
 /// Where Specs sits in the card window, in logical pixels from its top-left corner.
 const SPECS_AT: (f64, f64) = (52.0, 50.0);
 
@@ -372,13 +381,11 @@ fn send(app: &AppHandle, card: &Card, state: Option<CardState>) {
         } else {
             None
         };
-        let s = CardState {
+        let s = with_day(CardState {
             number: card.number,
-            day_taken: DAY_TAKEN.load(Ordering::Relaxed),
-            day_due: DAY_DUE.load(Ordering::Relaxed),
             gaze,
             ..s
-        };
+        });
         let _ = app.emit_to(label, "reminder", with_look(app, s));
     }
 }
@@ -538,7 +545,7 @@ pub async fn reminder_state(
     };
     Ok(done
         .or_else(|| running(&engine.snapshot()))
-        .map(|s| with_look(&app, CardState { number, ..s })))
+        .map(|s| with_look(&app, with_day(CardState { number, ..s }))))
 }
 
 #[cfg(test)]

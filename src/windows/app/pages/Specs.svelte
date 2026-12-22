@@ -125,7 +125,8 @@
             />
           </button>
         </Room>
-        {#if said}<p class="said" role="status">{said}</p>{/if}
+        <!-- Always there, so screen readers hear each new line. -->
+        <p class="said" class:shown={!!said} role="status">{said ?? ''}</p>
       </div>
       <dl class="stats">
         <div>
@@ -251,6 +252,9 @@
     outline-offset: 2px;
   }
   /* Specs' speech bubble, over the room's top-left corner. */
+  .said:not(.shown) {
+    display: none;
+  }
   .said {
     position: absolute;
     left: 12px;

@@ -37,5 +37,5 @@
 @keyframes sp-sway { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .specs, .specs * { animation: none !important; }
+  .specs, .specs * { animation: none !important; transition: none !important; }
 }

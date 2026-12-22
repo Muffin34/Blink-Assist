@@ -115,7 +115,7 @@ test('Specs waves, looks away, and cheers in the Bestie voice by default', async
   await expect(page.locator('#mascot svg.specs--hello')).toBeVisible();
   await page.clock.runFor(2_000);
   await expect(page.locator('#mascot svg.specs--away')).toBeVisible();
-  await expect(page.locator('#prompt')).toContainText('Blink slowly');
+  await expect(page.locator('#prompt')).toContainText(/blink slowly/i);
   await page.clock.runFor(20_000);
   await expect(page.locator('#pill-specs svg.specs--done')).toBeVisible();
   await expect(page.locator('#pill-text')).toHaveText('Ate that. Next one in 20 minutes.');

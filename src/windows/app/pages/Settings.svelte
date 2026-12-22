@@ -13,7 +13,8 @@
   import { LIMITS } from '../../../lib/api/types';
   import { tick } from 'svelte';
   import { app, restore, save } from '../store.svelte';
-  import { VOICES, type Voice } from '../../../lib/voice';
+  import { VOICES } from '../../../lib/app-voice';
+  import type { Voice } from '../../../lib/voice';
   import { shortcutFrom } from '../../../lib/shortcut';
 
   type NumKey = keyof typeof LIMITS;

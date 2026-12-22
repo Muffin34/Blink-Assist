@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EYE_PROMPTS, VOICES, cardTitle, eyePrompt, greeting, pick, pillText } from './voice';
+import { EYE_PROMPTS, cardTitle, eyePrompt, pick, pillText } from './voice';
+import { VOICES, greeting } from './app-voice';
 
 describe('voices', () => {
   it('picks from the whole list and never runs off its ends', () => {

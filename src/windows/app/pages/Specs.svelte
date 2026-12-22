@@ -10,6 +10,9 @@
   import { nextRoomItem } from '../../../lib/room';
   import WrappedDialog from '../components/WrappedDialog.svelte';
   import { app, save } from '../store.svelte';
+  import { pokeText, ROOM_LINES } from '../../../lib/app-voice';
+  import { newStickers, readStickers, writeStickers } from '../../../lib/stickers';
+  import type { Mood } from '../../../lib/specs';
 
   let progress = $state<Progress | null>(null);
   let failed = $state(false);
@@ -30,6 +33,53 @@
   const next = $derived(nextUnlock(best));
   const hour = new Date().getHours();
   const nextDecor = $derived(nextRoomItem(progress?.totalTaken ?? 0));
+  const voice = $derived(app.settings?.voice ?? 'bestie');
+
+  // Specs reacts for a moment: to a poke, to something in his room, to a new sticker.
+  let said = $state<string | null>(null);
+  let reacting = $state<Mood | null>(null);
+  let pokes = 0;
+  let lastPoke = 0;
+  let calm: ReturnType<typeof setTimeout> | undefined;
+  function react(mood: Mood, line: string, ms = 1800) {
+    reacting = mood;
+    said = line;
+    clearTimeout(calm);
+    calm = setTimeout(() => {
+      reacting = null;
+      said = null;
+    }, ms);
+  }
+  $effect(() => () => clearTimeout(calm));
+  function poke() {
+    const t = performance.now();
+    pokes = t - lastPoke < 1500 ? pokes + 1 : 1;
+    lastPoke = t;
+    react(pokes >= 5 ? 'cross' : 'done', pokeText(voice, pokes));
+  }
+
+  // Stickers: the badges, in the page's order. One earned since the last look lands on the
+  // board with a cheer.
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  const stickers = $derived(BADGES.filter((b) => earned.has(b.id)).map(({ id, mark, title }) => ({ id, mark, title })));
+  let fresh = $state<string | null>(null);
+  $effect(() => {
+    if (!progress) return;
+    const ids = stickers.map((s) => s.id);
+    const arrived = newStickers(ids, readStickers(store));
+    writeStickers(store, ids);
+    if (arrived.length) {
+      fresh = arrived[arrived.length - 1];
+      const title = BADGES.find((b) => b.id === fresh)?.title ?? '';
+      react('done', `New sticker: ${title}!`, 3200);
+    }
+  });
 
   async function put(item: Item) {
     error = '';
@@ -57,16 +107,25 @@
   {:else if progress}
     <div class="hero">
       <div class="stage">
-        <Room taken={progress.totalTaken} night={isNightcapHour(hour)}>
-          <Mascot
-            mood={current > 0 ? 'proud' : 'hello'}
-            {outfit}
-            size={150}
-            nightcap={isNightcapHour(hour)}
-            plantStage={plantStage(current)}
-            label="Specs in his room, wearing your picks"
-          />
+        <Room
+          taken={progress.totalTaken}
+          night={isNightcapHour(hour)}
+          {stickers}
+          {fresh}
+          onthing={(t) => react(t === 'lampOff' ? 'snooze' : t === 'window' ? 'away' : t === 'plant' ? 'done' : 'proud', ROOM_LINES[t])}
+        >
+          <button type="button" class="poke" aria-label="Poke Specs" onclick={poke}>
+            <Mascot
+              mood={reacting ?? (current > 0 ? 'proud' : 'hello')}
+              {outfit}
+              size={150}
+              nightcap={isNightcapHour(hour)}
+              plantStage={plantStage(current)}
+              label="Specs in his room, wearing your picks"
+            />
+          </button>
         </Room>
+        {#if said}<p class="said" role="status">{said}</p>{/if}
       </div>
       <dl class="stats">
         <div>
@@ -177,6 +236,45 @@
   }
   .stage {
     grid-row: span 2;
+    position: relative;
+  }
+  .poke {
+    display: flex;
+    padding: 0;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .poke:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Specs' speech bubble, over the room's top-left corner. */
+  .said {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    margin: 0;
+    max-width: 180px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--win);
+    box-shadow: 0 2px 10px rgba(23, 35, 43, 0.18);
+    font-size: 13px;
+    font-weight: 600;
+    animation: pop 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .said {
+      animation: none;
+    }
   }
   .records {
     margin: 12px 0 0;

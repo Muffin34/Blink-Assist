@@ -294,3 +294,46 @@ test("Specs' room fills up as breaks add up", async ({ page }) => {
   await expect(page.locator('.room .monstera')).toHaveCount(1);
   await noStyleAttributes(page);
 });
+
+test('Specs answers a poke, and the things in his room can be used', async ({ page }) => {
+  await page.goto(`${APP}#specs`);
+  await page.getByRole('button', { name: 'Poke Specs' }).click();
+  await expect(page.locator('.said')).toHaveText('Hehe, stop!');
+  const lamp = page.getByRole('button', { name: 'Turn the lamp off' });
+  await lamp.click();
+  await expect(page.locator('.said')).toHaveText('Lights off. Cozy.');
+  await expect(page.locator('.room .dim')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Turn the lamp on' }).press('Enter');
+  await expect(page.locator('.room .dim')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Read the eye chart' }).click();
+  await expect(page.locator('.said')).toHaveText('E. F P. T O Z. Perfect score.');
+  await noStyleAttributes(page);
+});
+
+test('badges are stickers on his board, and a new one lands with a cheer once', async ({ page }) => {
+  await page.goto(`${APP}#specs`);
+  const stickers = page.locator('.board .sticker');
+  await expect(stickers.first()).toBeVisible();
+  const count = await stickers.count();
+  // The first look notes what is there and cheers nothing.
+  await expect(page.locator('.said')).toBeHidden();
+  // Forget the last one, as if it was just earned.
+  await page.evaluate(() => {
+    const seen: string[] = JSON.parse(localStorage.getItem('blink.stickers.v1')!);
+    localStorage.setItem('blink.stickers.v1', JSON.stringify(seen.slice(0, -1)));
+  });
+  await page.reload();
+  await expect(page.locator('.said')).toContainText('New sticker:');
+  await expect(page.locator('.board .sticker.fresh')).toHaveCount(1);
+  await expect(stickers).toHaveCount(count);
+  await page.reload();
+  await expect(page.locator('.board .sticker').first()).toBeVisible();
+  await expect(page.locator('.said')).toBeHidden();
+});
+
+test('Specs stands on the Today timeline at now', async ({ page }) => {
+  await page.goto(APP);
+  await expect(page.locator('.timeline .now-specs svg')).toHaveCount(1);
+  await noStyleAttributes(page);
+});
+

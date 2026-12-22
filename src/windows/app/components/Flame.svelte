@@ -30,6 +30,32 @@
   }
   .lit .outer {
     fill: #f08a3c;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: flicker 2.2s ease-in-out infinite;
+  }
+  .lit .inner {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: flicker 1.5s ease-in-out infinite reverse;
+  }
+  @keyframes flicker {
+    0%,
+    100% {
+      transform: scale(1, 1) skewX(0deg);
+    }
+    30% {
+      transform: scale(0.97, 1.05) skewX(-2deg);
+    }
+    60% {
+      transform: scale(1.02, 0.97) skewX(1.5deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lit .outer,
+    .lit .inner {
+      animation: none;
+    }
   }
   .lit .inner {
     fill: #ffd27a;

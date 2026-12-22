@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { caughtMood, dayFeel, gazeOffset, greeting, propFor } from './alive';
-import { greetText, VOICES } from '../../lib/voice';
+import { greetText } from '../../lib/voice';
+import { VOICES } from '../../lib/app-voice';
 import { isFinal } from './card';
 
 describe('Specs on the card', () => {

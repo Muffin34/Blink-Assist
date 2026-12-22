@@ -2,19 +2,82 @@
   import type { Snippet } from 'svelte';
   import { roomItems } from '../../../lib/room';
 
-  let { taken, night = false, children }: { taken: number; night?: boolean; children: Snippet } = $props();
+  type Thing = 'lampOff' | 'lampOn' | 'plant' | 'poster' | 'window';
+  interface Sticker {
+    id: string;
+    mark: string;
+    title: string;
+  }
+
+  let {
+    taken,
+    night = false,
+    stickers = [],
+    fresh = null,
+    onthing,
+    children,
+  }: {
+    taken: number;
+    night?: boolean;
+    /** Earned badges, shown as stickers on the corkboard. */
+    stickers?: Sticker[];
+    /** A sticker that just arrived: it lands on the board. */
+    fresh?: string | null;
+    /** Something in the room was clicked. */
+    onthing?: (t: Thing) => void;
+    children: Snippet;
+  } = $props();
 
   const has = $derived(roomItems(taken));
+  let lampOn = $state(true);
+  let watered = $state(0);
+
+  function use(t: 'lamp' | 'plant' | 'poster' | 'window') {
+    if (t === 'lamp') {
+      lampOn = !lampOn;
+      onthing?.(lampOn ? 'lampOn' : 'lampOff');
+      return;
+    }
+    if (t === 'plant') watered++;
+    onthing?.(t);
+  }
+
+  /** Clickable things take Enter and Space too. */
+  function key(t: 'lamp' | 'plant' | 'poster' | 'window') {
+    return (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        use(t);
+      }
+    };
+  }
+
+  // Seven stickers to a row on the board.
+  const at = (i: number) => ({ x: 128 + (i % 7) * 11, y: 26 + Math.floor(i / 7) * 16 });
 </script>
 
 <div class="room" class:night>
-  <svg viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+  <svg viewBox="0 0 320 210" role="group" aria-label="Specs’ room" focusable="false">
     <rect class="wall" width="320" height="168" />
     <rect class="floor" y="168" width="320" height="42" />
     <rect class="skirting" y="164" width="320" height="4" />
 
+    <g class="board" role="list" aria-label="Stickers">
+      <rect class="cork" x="117" y="10" width="86" height="48" rx="4" />
+      <circle class="pin" cx="124" cy="15" r="1.6" />
+      <circle class="pin" cx="196" cy="15" r="1.6" />
+      {#each stickers.slice(0, 14) as st, i (st.id)}
+        {@const p = at(i)}
+        <g class="sticker s{i % 4}" class:fresh={st.id === fresh} role="listitem" aria-label={st.title}>
+          <title>{st.title}</title>
+          <circle cx={p.x} cy={p.y} r="5" />
+          <text x={p.x} y={p.y + 2}>{st.mark}</text>
+        </g>
+      {/each}
+    </g>
+
     {#if has.has('window')}
-      <g class="window">
+      <g class="window thing" role="button" tabindex="0" aria-label="Look out of the window" onclick={() => use('window')} onkeydown={key('window')}>
         <rect class="frame" x="18" y="22" width="80" height="64" rx="6" />
         <rect class="sky" x="23" y="27" width="70" height="54" rx="3" />
         {#if night}
@@ -50,7 +113,7 @@
     {/if}
 
     {#if has.has('poster')}
-      <g class="poster">
+      <g class="poster thing" role="button" tabindex="0" aria-label="Read the eye chart" onclick={() => use('poster')} onkeydown={key('poster')}>
         <rect class="paper" x="224" y="20" width="46" height="62" rx="2" />
         <text x="247" y="42" font-size="15">E</text>
         <text x="247" y="56" font-size="9">F P</text>
@@ -60,16 +123,27 @@
     {/if}
 
     {#if has.has('monstera')}
-      <g class="monstera">
-        <path class="leaf" d="M262 150 C246 140 238 122 246 110 C256 116 262 132 262 150Z" />
-        <path class="leaf" d="M264 150 C270 130 284 120 294 124 C292 138 280 148 264 150Z" />
-        <path class="leaf" d="M263 150 C258 132 262 112 272 104 C278 116 272 136 263 150Z" />
+      <g class="monstera thing" role="button" tabindex="0" aria-label="Water the plant" onclick={() => use('plant')} onkeydown={key('plant')}>
+        {#key watered}
+          <g class="leaves" class:wiggle={watered > 0}>
+            <path class="leaf" d="M262 150 C246 140 238 122 246 110 C256 116 262 132 262 150Z" />
+            <path class="leaf" d="M264 150 C270 130 284 120 294 124 C292 138 280 148 264 150Z" />
+            <path class="leaf" d="M263 150 C258 132 262 112 272 104 C278 116 272 136 263 150Z" />
+          </g>
+          {#if watered > 0}
+            <g class="drops">
+              <circle cx="256" cy="98" r="2" />
+              <circle cx="266" cy="92" r="2" />
+              <circle cx="276" cy="100" r="2" />
+            </g>
+          {/if}
+        {/key}
         <path class="pot" d="M250 150 H276 L272 176 H254Z" />
       </g>
     {/if}
 
     {#if has.has('lamp')}
-      <g class="lamp">
+      <g class="lamp thing" class:off={!lampOn} role="button" tabindex="0" aria-label={lampOn ? 'Turn the lamp off' : 'Turn the lamp on'} onclick={() => use('lamp')} onkeydown={key('lamp')}>
         <circle class="glow" cx="300" cy="78" r="30" />
         <rect class="pole" x="299" y="86" width="2.5" height="92" />
         <ellipse class="pole" cx="300" cy="179" rx="9" ry="2.5" />
@@ -81,6 +155,7 @@
       <ellipse class="rug" cx="160" cy="190" rx="78" ry="12" />
       <ellipse class="rug-in" cx="160" cy="190" rx="60" ry="8" />
     {/if}
+    {#if has.has('lamp') && !lampOn}<rect class="dim" width="320" height="210" />{/if}
   </svg>
   <div class="specs">{@render children()}</div>
 </div>
@@ -194,6 +269,120 @@
   }
   .night .glow {
     opacity: 0.45;
+  }
+  .thing {
+    cursor: pointer;
+  }
+  .thing:focus {
+    outline: none;
+  }
+  .thing:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .lamp.off .glow {
+    opacity: 0;
+  }
+  .lamp.off .shade {
+    fill: #cdb895;
+  }
+  .glow {
+    transition: opacity 0.3s;
+  }
+  .dim {
+    fill: #0c1620;
+    opacity: 0.22;
+    pointer-events: none;
+  }
+  .leaves {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+  .leaves.wiggle {
+    animation: wiggle 0.9s ease-in-out;
+  }
+  .drops circle {
+    fill: #6fb3e0;
+    animation: drop 0.7s ease-in both;
+  }
+  .drops circle:nth-child(2) {
+    animation-delay: 0.12s;
+  }
+  .drops circle:nth-child(3) {
+    animation-delay: 0.24s;
+  }
+  .cork {
+    fill: #d8b48a;
+    stroke: #b98a5e;
+    stroke-width: 2;
+  }
+  .pin {
+    fill: #e0645a;
+  }
+  .sticker circle {
+    stroke: #fff;
+    stroke-width: 1.2;
+  }
+  .sticker text {
+    fill: #fff;
+    font-size: 5.5px;
+    font-weight: 700;
+    text-anchor: middle;
+    font-family: Geist, 'Segoe UI', system-ui, sans-serif;
+  }
+  .s0 circle {
+    fill: #2f5b78;
+  }
+  .s1 circle {
+    fill: #e9a65a;
+  }
+  .s2 circle {
+    fill: #c96f5a;
+  }
+  .s3 circle {
+    fill: #4f8f6a;
+  }
+  .sticker.fresh {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: land 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.3s both;
+  }
+  @keyframes land {
+    from {
+      opacity: 0;
+      transform: scale(3) rotate(-40deg);
+    }
+  }
+  @keyframes wiggle {
+    25% {
+      transform: rotate(-5deg);
+    }
+    50% {
+      transform: rotate(4deg);
+    }
+    75% {
+      transform: rotate(-2deg);
+    }
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+    40% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .leaves.wiggle,
+    .drops circle,
+    .sticker.fresh {
+      animation: none;
+    }
   }
   .rug {
     fill: #e9a65a;

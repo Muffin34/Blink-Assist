@@ -1,8 +1,10 @@
 <script lang="ts">
   import { getHistory, getProgress, getToday, type DaySummary, type Progress, type TodaySummary } from '../../../lib/api';
-  import { DEFAULT_OUTFIT, isNightcapHour, plantStage } from '../../../lib/specs';
+  import { DEFAULT_OUTFIT, isNightcapHour, plantStage, specsSvg } from '../../../lib/specs';
+  import '../../../lib/specs.css';
+  import CountUp from '../components/CountUp.svelte';
   import { onlyUnlocked } from '../../../lib/progress';
-  import { greeting } from '../../../lib/voice';
+  import { greeting } from '../../../lib/app-voice';
   import { beaten, cheer, readSeen, recordLine, settle, writeSeen } from '../../../lib/records';
   import Mascot from '../components/Mascot.svelte';
   import Flame from '../components/Flame.svelte';
@@ -87,6 +89,8 @@
     seen = cheer(progress.records, now);
     writeSeen(store, seen);
   }
+  // Specs stands on the timeline at "now". Drawn from fixed shapes and the outfit only.
+  const tiny = $derived(specsSvg({ mood: 'hello', outfit, size: 30, nightcap: isNightcapHour(now.getHours()) }));
   const date = $derived(now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
   const nowMin = $derived(now.getHours() * 60 + now.getMinutes());
 
@@ -176,8 +180,11 @@
             />
           {/each}
           {#if nowMin >= range.from && nowMin <= range.to}
-            <line class="now" x1={x(nowMin)} x2={x(nowMin)} y1={TRACK_Y - 12} y2={TRACK_Y + TRACK_H + 8} />
-            <text class="now-label" x={x(nowMin)} y={TRACK_Y - 18} text-anchor="middle">Now</text>
+            {@const nx = x(nowMin)}
+            {@const right = nx > width - 60}
+            <line class="now" x1={nx} x2={nx} y1={TRACK_Y - 6} y2={TRACK_Y + TRACK_H + 8} />
+            <g class="now-specs" transform="translate({nx - 15} {TRACK_Y - 35})">{@html tiny}</g>
+            <text class="now-label" x={right ? nx - 18 : nx + 18} y={TRACK_Y - 14} text-anchor={right ? 'end' : 'start'}>Now</text>
           {/if}
           {#each hours as h (h)}
             <text class="hour" x={x(h)} y="104" text-anchor="middle">{hourLabel(h)}</text>
@@ -205,7 +212,7 @@
       </p>
     {:else}
       <dl class="stats">
-        <div><dt>breaks taken</dt><dd>{today.breaksTaken} of {today.breaksDue}</dd></div>
+        <div><dt>breaks taken</dt><dd><CountUp value={today.breaksTaken} /> of {today.breaksDue}</dd></div>
         <div><dt>screen time</dt><dd>{formatDuration(today.screenMinutes)}</dd></div>
         <div><dt>longest stretch without a break</dt><dd>{formatDuration(today.longestStretchMinutes)}</dd></div>
         <div>
@@ -227,12 +234,14 @@
             {@const s = shares[i] ?? null}
             {@const cx = colW * i + colW / 2}
             {@const h = s == null ? 0 : Math.max(4, (s / 100) * BAR_H)}
-            <rect class="bar-bg" x={cx - barW / 2} y="18" width={barW} height={BAR_H} rx="6" />
-            {#if s != null}
-              <rect class="bar" class:today={i === todayIndex} x={cx - barW / 2} y={18 + BAR_H - h} width={barW} height={h} rx="6" />
-            {/if}
-            <text class="pct" x={cx} y="12" text-anchor="middle">{s == null ? (i > todayIndex ? '' : '–') : `${s}%`}</text>
-            <text class="day" class:today={i === todayIndex} x={cx} y={BAR_H + 38} text-anchor="middle">{d}</text>
+            <g class="col">
+              <rect class="bar-bg" x={cx - barW / 2} y="18" width={barW} height={BAR_H} rx="6" />
+              {#if s != null}
+                <rect class="bar" class:today={i === todayIndex} x={cx - barW / 2} y={18 + BAR_H - h} width={barW} height={h} rx="6" />
+              {/if}
+              <text class="pct" x={cx} y="12" text-anchor="middle">{s == null ? (i > todayIndex ? '' : '–') : `${s}%`}</text>
+              <text class="day" class:today={i === todayIndex} x={cx} y={BAR_H + 38} text-anchor="middle">{d}</text>
+            </g>
           {/each}
         </svg>
       {/if}
@@ -371,6 +380,9 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
+  .now-specs {
+    pointer-events: none;
+  }
   .now-label {
     fill: var(--accent);
     font-size: 11px;
@@ -434,6 +446,26 @@
   }
   .bar {
     fill: var(--bar);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* The week's bars grow in one after another, Monday first. */
+  .col:nth-child(2) .bar { animation-delay: 0.05s; }
+  .col:nth-child(3) .bar { animation-delay: 0.1s; }
+  .col:nth-child(4) .bar { animation-delay: 0.15s; }
+  .col:nth-child(5) .bar { animation-delay: 0.2s; }
+  .col:nth-child(6) .bar { animation-delay: 0.25s; }
+  .col:nth-child(7) .bar { animation-delay: 0.3s; }
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar {
+      animation: none;
+    }
   }
   .bar.today {
     fill: var(--accent);

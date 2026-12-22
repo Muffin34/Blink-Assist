@@ -88,6 +88,8 @@
 {:else}
 
 <div class="window">
+  <!-- The window breathes: a soft light behind everything, in the card's 8-second rhythm. -->
+  <div class="aura" aria-hidden="true"></div>
   <header class="titlebar" data-tauri-drag-region>
     <span class="name" data-tauri-drag-region>Blink Assist</span>
     <div class="controls">
@@ -127,6 +129,8 @@
 
   <div class="body">
     <nav aria-label="Sections">
+      <!-- The marker under the current page, sliding from one to the next. -->
+      <span class="marker at-{pages.findIndex((x) => x.id === page)}" aria-hidden="true"></span>
       {#each pages as p (p.id)}
         <button type="button" class="nav" aria-current={page === p.id ? 'page' : undefined} onclick={() => (page = p.id)}>
           {#if p.id === 'today'}
@@ -135,6 +139,7 @@
                 cx="8"
                 cy="8"
                 r="2"
+                class="pulse"
                 fill="var(--accent)"
               /></svg
             >
@@ -177,7 +182,11 @@
     </nav>
 
     <main>
-      {#if page === 'today'}<Today openSpecs={() => (page = 'specs')} />{:else if page === 'history'}<History />{:else if page === 'specs'}<SpecsPage />{:else}<Settings />{/if}
+      {#key page}
+        <div class="page">
+          {#if page === 'today'}<Today openSpecs={() => (page = 'specs')} />{:else if page === 'history'}<History />{:else if page === 'specs'}<SpecsPage />{:else}<Settings />{/if}
+        </div>
+      {/key}
     </main>
   </div>
 </div>
@@ -185,10 +194,58 @@
 
 <style>
   .window {
+    position: relative;
     height: 100vh;
     display: flex;
     flex-direction: column;
     background: var(--win);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  /* Two soft hazes, cool at the top right and warm at the bottom left. They swell and fade
+     with each breath and drift very slowly, so the window is never quite still. Only
+     opacity and transform change, which the GPU does on its own. */
+  .aura,
+  .aura::after {
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    border-radius: 50%;
+  }
+  .aura {
+    right: -18%;
+    top: -22%;
+    width: 70vw;
+    height: 70vw;
+    background: radial-gradient(closest-side, var(--aura-cool), transparent);
+    animation:
+      aura-breathe var(--breath) ease-in-out infinite,
+      aura-drift 31s ease-in-out infinite alternate;
+  }
+  .aura::after {
+    content: '';
+    left: -95%;
+    top: 85%;
+    width: 80%;
+    height: 80%;
+    background: radial-gradient(closest-side, var(--aura-warm), transparent);
+    animation: aura-breathe var(--breath) ease-in-out infinite reverse;
+  }
+  @keyframes aura-breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+      scale: 0.94;
+    }
+    50% {
+      opacity: 1;
+      scale: 1.04;
+    }
+  }
+  @keyframes aura-drift {
+    to {
+      translate: -6vw 5vh;
+    }
   }
   .titlebar {
     height: 40px;
@@ -197,7 +254,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 6px 0 16px;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 70%, transparent);
     font-size: 12px;
     color: var(--muted);
     user-select: none;
@@ -212,7 +269,8 @@
     gap: 2px;
     padding: 2px;
     border-radius: 8px;
-    background: var(--active);
+    background: color-mix(in srgb, var(--active) 75%, transparent);
+    box-shadow: inset 0 0 0 1px var(--glass-line);
   }
   .seg button {
     height: 24px;
@@ -226,9 +284,16 @@
     background: transparent;
     color: var(--ink);
     cursor: pointer;
+    transition:
+      background-color 0.2s var(--ease-out),
+      box-shadow 0.25s var(--ease-out);
+  }
+  .seg button:hover {
+    background: var(--glass-hover);
   }
   .seg button[aria-pressed='true'] {
     background: var(--win);
+    box-shadow: inset 0 1px 0 var(--glass-edge), 0 1px 3px rgba(23, 35, 43, 0.12);
   }
   .wc {
     width: 44px;
@@ -241,9 +306,17 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    transition:
+      background-color 0.18s var(--ease-out),
+      color 0.18s var(--ease-out);
   }
   .wc:hover {
-    background: var(--hover);
+    background: var(--glass-hover);
+    color: var(--ink);
+  }
+  .wc[aria-label='Close']:hover {
+    background: #c42b1c;
+    color: #fff;
   }
   .body {
     flex: 1;
@@ -251,15 +324,19 @@
     min-height: 0;
   }
   nav {
+    position: relative;
     width: 200px;
     flex: none;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 70%, transparent);
+    box-shadow: inset -1px 0 0 var(--glass-line);
     padding: 8px 12px;
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
   .nav {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -271,13 +348,52 @@
     font-size: 14px;
     text-align: left;
     cursor: pointer;
+    color: var(--muted);
+    transition:
+      background-color 0.18s var(--ease-out),
+      color 0.18s var(--ease-out);
+  }
+  .nav svg {
+    transition: transform 0.3s var(--ease-out);
   }
   .nav:hover {
-    background: var(--hover);
+    background: var(--glass-hover);
+    color: var(--ink);
+  }
+  .nav:hover svg {
+    transform: scale(1.08);
+  }
+  .nav:active svg {
+    transform: scale(0.94);
   }
   .nav[aria-current='page'] {
-    background: var(--active);
+    background: transparent;
+    color: var(--ink);
     font-weight: 500;
+  }
+  /* A pane of glass under the current page. Rows are 36px with 2px between, from 8px down. */
+  .marker {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 8px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--glass);
+    box-shadow:
+      inset 0 1px 0 var(--glass-edge),
+      inset 0 0 0 1px var(--glass-line),
+      0 4px 14px var(--glow);
+    transition: translate 0.38s var(--ease-out);
+  }
+  .marker.at-1 {
+    translate: 0 38px;
+  }
+  .marker.at-2 {
+    translate: 0 76px;
+  }
+  .marker.at-3 {
+    translate: 0 114px;
   }
   .local {
     margin: auto 0 0;
@@ -291,5 +407,11 @@
     min-width: 0;
     overflow-y: auto;
     padding: 32px 40px;
+  }
+  .page {
+    animation: settle 0.42s var(--ease-out) both;
+  }
+  .pulse {
+    animation: breathe var(--breath) ease-in-out infinite;
   }
 </style>

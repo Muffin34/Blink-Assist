@@ -292,7 +292,8 @@
     min-width: 140px;
     padding: 12px 16px;
     border-radius: 14px;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 75%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-line);
   }
   .records dd {
     font-size: 20px;
@@ -359,9 +360,22 @@
     gap: 4px;
     text-align: center;
     cursor: pointer;
+    transition:
+      background-color 0.2s var(--ease-out),
+      border-color 0.2s var(--ease-out),
+      box-shadow 0.3s var(--ease-out);
+  }
+  .thumb {
+    transition: transform 0.35s var(--ease-out);
   }
   .item:hover:not(:disabled) {
-    background: var(--hover);
+    background: var(--glass);
+    border-color: var(--glass-line);
+    box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 24px var(--glow);
+  }
+  /* The card stays put under the pointer; Specs inside it leans up to say hi. */
+  .item:hover:not(:disabled) .thumb {
+    transform: translateY(-3px) scale(1.04);
   }
   .item[aria-pressed='true'] {
     border-color: var(--accent);
@@ -392,7 +406,8 @@
     gap: 12px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 75%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-line);
   }
   .medal {
     width: 40px;
@@ -409,10 +424,36 @@
     border: 2px dashed var(--seg);
   }
   .got .medal {
+    position: relative;
+    overflow: hidden;
     background: var(--sun);
     color: #3b2508;
     border: 3px solid #fff3d6;
     box-shadow: 0 0 0 2px var(--sun);
+  }
+  /* Now and then a glint of light runs across each earned medal, each at its own time. */
+  .got .medal::after {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.7) 50%, transparent 60%);
+    translate: -120% 0;
+    animation: glint 7s ease-in-out infinite;
+  }
+  .got:nth-child(3n + 2) .medal::after {
+    animation-delay: 2.3s;
+  }
+  .got:nth-child(3n) .medal::after {
+    animation-delay: 4.6s;
+  }
+  @keyframes glint {
+    0%,
+    80% {
+      translate: -120% 0;
+    }
+    100% {
+      translate: 120% 0;
+    }
   }
   .text {
     display: flex;

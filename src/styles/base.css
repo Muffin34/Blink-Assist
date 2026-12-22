@@ -43,28 +43,75 @@ button {
   }
 }
 
-/* The app's buttons; a page adds variants (danger, quiet) of its own. */
+/* The app's buttons; a page adds variants (danger, quiet) of its own. Frosted glass: a
+   see-through face with a thin light edge on top, which glows a little under the pointer
+   and gives a little when pressed. */
 .btn {
   height: 32px;
   padding: 0 14px;
   border-radius: 8px;
   border: 1px solid var(--field-border);
-  background: var(--field);
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 1px 2px rgba(23, 35, 43, 0.06);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   color: var(--ink);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out),
+    box-shadow 0.25s var(--ease-out),
+    transform 0.12s var(--ease-out);
 }
-.btn:hover {
-  background: var(--hover);
+.btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 7%, var(--glass));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--field-border));
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 6px 18px var(--glow);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: 0.06s;
 }
 .btn.primary {
-  background: var(--accent-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, #fff 12%, var(--accent-strong)), var(--accent-strong));
   border-color: var(--accent-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(23, 35, 43, 0.12);
   color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, #fff 20%, var(--accent-strong)), color-mix(in srgb, #fff 6%, var(--accent-strong)));
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px var(--glow);
 }
 .btn:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* The shared breath, for small things that should feel alive: the "now" line, today's bar,
+   the dot beside the next break. */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Each page settles in when you open it: a short rise out of a soft blur. */
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(3px);
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }

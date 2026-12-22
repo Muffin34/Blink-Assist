@@ -204,7 +204,17 @@
     opacity: 0.55;
   }
   .cell.today {
+    position: relative;
     box-shadow: 0 0 0 2px var(--win), 0 0 0 4px var(--ink);
+  }
+  .cell.today::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 14px;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+    animation: breathe var(--breath) ease-in-out infinite;
+    pointer-events: none;
   }
   .legend {
     margin: 16px 0 0;

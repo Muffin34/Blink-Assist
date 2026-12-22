@@ -263,7 +263,10 @@
     margin: 0;
     padding: 10px 14px;
     border-radius: 14px;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 78%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-line);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     font-size: 14px;
     line-height: 1.4;
     max-width: 52ch;
@@ -277,7 +280,8 @@
     height: 12px;
     margin-top: -6px;
     border-radius: 3px;
-    background: var(--side);
+    background: color-mix(in srgb, var(--side) 78%, transparent);
+    box-shadow: inset 1px -1px 0 var(--glass-line);
     transform: rotate(45deg);
   }
   .bubble.record {
@@ -295,6 +299,16 @@
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition:
+      box-shadow 0.25s var(--ease-out),
+      transform 0.12s var(--ease-out);
+  }
+  .wrapped-btn:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 20px rgba(233, 166, 90, 0.45);
+  }
+  .wrapped-btn:active {
+    transform: scale(0.97);
   }
   .streak {
     display: flex;
@@ -379,6 +393,7 @@
     stroke: var(--accent);
     stroke-width: 2;
     stroke-linecap: round;
+    animation: breathe var(--breath) ease-in-out infinite;
   }
   .now-specs {
     pointer-events: none;
@@ -469,6 +484,14 @@
   }
   .bar.today {
     fill: var(--accent);
+    animation:
+      grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+      bar-breathe var(--breath) ease-in-out 0.9s infinite;
+  }
+  @keyframes bar-breathe {
+    50% {
+      opacity: 0.72;
+    }
   }
   .pct {
     fill: var(--muted);

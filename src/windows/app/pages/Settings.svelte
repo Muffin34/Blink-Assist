@@ -531,9 +531,23 @@
     height: 32px;
     border-radius: 8px;
     border: 1px solid var(--field-border);
-    background: var(--field);
+    background: var(--glass);
+    box-shadow: inset 0 1px 0 var(--glass-edge);
     color: var(--ink);
     padding: 0 8px;
+    transition:
+      border-color 0.18s var(--ease-out),
+      box-shadow 0.25s var(--ease-out);
+  }
+  input:hover,
+  select:hover {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--field-border));
+  }
+  input:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   input[type='number'] {
     width: 64px;
@@ -553,7 +567,13 @@
     background: var(--seg);
     cursor: pointer;
     display: flex;
-    transition: background 0.15s;
+    box-shadow: inset 0 1px 2px rgba(23, 35, 43, 0.15);
+    transition:
+      background-color 0.25s var(--ease-out),
+      box-shadow 0.25s var(--ease-out);
+  }
+  .switch:hover {
+    box-shadow: inset 0 1px 2px rgba(23, 35, 43, 0.15), 0 0 0 4px var(--glass-hover);
   }
   .switch[aria-checked='true'] {
     background: var(--accent-strong);
@@ -563,8 +583,17 @@
     height: 18px;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-    transition: transform 0.15s;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition:
+      transform 0.32s cubic-bezier(0.34, 1.4, 0.64, 1),
+      width 0.15s var(--ease-out);
+  }
+  /* The knob stretches a little while pressed, like a real toggle. */
+  .switch:active .knob {
+    width: 22px;
+  }
+  .switch[aria-checked='true']:active .knob {
+    transform: translateX(14px);
   }
   .switch[aria-checked='true'] .knob {
     transform: translateX(18px);
@@ -575,7 +604,14 @@
   .btn.quiet {
     border-color: transparent;
     background: transparent;
+    box-shadow: none;
     color: var(--muted);
+  }
+  .btn.quiet:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--glass-hover);
+    box-shadow: none;
+    color: var(--ink);
   }
   .btn.keys {
     min-width: 96px;

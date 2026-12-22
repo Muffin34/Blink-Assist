@@ -34,11 +34,19 @@ button {
   outline-offset: 2px;
 }
 
+/* Less motion (Windows' "Animation effects" off): nothing slides, grows or bounces. The
+   breath stays, as a slow fade with no movement, on the few things marked .breath, so the
+   window still feels alive; each of them sets a fade-only animation for this case. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :not(.breath),
+  :not(.breath)::before,
+  :not(.breath)::after {
     animation: none !important;
+    transition: none !important;
+  }
+  .breath,
+  .breath::before,
+  .breath::after {
     transition: none !important;
   }
 }
@@ -96,7 +104,7 @@ button {
 @keyframes breathe {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.35;
   }
   50% {
     opacity: 1;

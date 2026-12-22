@@ -12,6 +12,10 @@ Version 0.3.0 adds Specs, a small round friend in glasses who lives on the remin
 
 Breaks got more to do. Every other card is a small eye exercise with Specs: blink along with him, look near then far, trace a figure 8, or cup your hands over your eyes (palming). Each card can show a tiny eye fact. An optional stand-up break every two hours gets you moving. Watching a video with no mouse or keyboard still counts as screen time, while music alone doesn't, and a locked PC counts as away. After a long fullscreen movie, the card says how long it was. Best day, best week and longest streak are kept as personal records, with a cheer when you beat one. The weekly recap arrives on Sunday evening with your best day and longest stretch, and Specs now has a room that fills with decor as your breaks add up.
 
+## New in 0.5.2
+
+The breathing is now easy to see: the window's light swells and fades clearly every eight seconds, a soft light breathes behind Specs on Today, and the pane under the current page glows with it. With Windows' animation effects off, the window keeps breathing as a slow fade.
+
 ## New in 0.5.1
 
 The app window breathes: a soft light behind everything swells and fades in the card's eight-second rhythm, and small things (the "now" line, today's bar and square) breathe with it. Buttons, fields and tiles are frosted glass that glows softly under the pointer, a glass pane slides under the current page, and pages settle in out of a soft blur.

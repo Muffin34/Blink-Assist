@@ -126,7 +126,7 @@
   </div>
 
   {#if today}
-    <div class="hello">
+    <div class="hello breath">
       <Mascot
         mood={record ? 'done' : happy ? 'proud' : 'hello'}
         {outfit}
@@ -182,7 +182,7 @@
           {#if nowMin >= range.from && nowMin <= range.to}
             {@const nx = x(nowMin)}
             {@const right = nx > width - 60}
-            <line class="now" x1={nx} x2={nx} y1={TRACK_Y - 6} y2={TRACK_Y + TRACK_H + 8} />
+            <line class="now breath" x1={nx} x2={nx} y1={TRACK_Y - 6} y2={TRACK_Y + TRACK_H + 8} />
             <g class="now-specs" transform="translate({nx - 15} {TRACK_Y - 35})">{@html tiny}</g>
             <text class="now-label" x={right ? nx - 18 : nx + 18} y={TRACK_Y - 14} text-anchor={right ? 'end' : 'start'}>Now</text>
           {/if}
@@ -237,7 +237,7 @@
             <g class="col">
               <rect class="bar-bg" x={cx - barW / 2} y="18" width={barW} height={BAR_H} rx="6" />
               {#if s != null}
-                <rect class="bar" class:today={i === todayIndex} x={cx - barW / 2} y={18 + BAR_H - h} width={barW} height={h} rx="6" />
+                <rect class="bar" class:today={i === todayIndex} class:breath={i === todayIndex} x={cx - barW / 2} y={18 + BAR_H - h} width={barW} height={h} rx="6" />
               {/if}
               <text class="pct" x={cx} y="12" text-anchor="middle">{s == null ? (i > todayIndex ? '' : '–') : `${s}%`}</text>
               <text class="day" class:today={i === todayIndex} x={cx} y={BAR_H + 38} text-anchor="middle">{d}</text>
@@ -253,10 +253,37 @@
 
 <style>
   .hello {
+    position: relative;
     margin-top: 20px;
     display: flex;
     align-items: center;
     gap: 14px;
+  }
+  /* A soft light behind Specs that breathes with the window. */
+  .hello::before {
+    content: '';
+    position: absolute;
+    left: -26px;
+    top: 50%;
+    width: 120px;
+    height: 120px;
+    margin-top: -60px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--aura-cool), transparent);
+    z-index: -1;
+    animation: halo var(--breath) ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes halo {
+    0%,
+    100% {
+      opacity: 0.3;
+      scale: 0.8;
+    }
+    50% {
+      opacity: 1;
+      scale: 1.1;
+    }
   }
   .bubble {
     position: relative;
@@ -480,6 +507,12 @@
   @media (prefers-reduced-motion: reduce) {
     .bar {
       animation: none;
+    }
+    .bar.today {
+      animation: bar-breathe var(--breath) ease-in-out infinite;
+    }
+    .hello::before {
+      animation: breathe var(--breath) ease-in-out infinite;
     }
   }
   .bar.today {

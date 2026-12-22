@@ -67,6 +67,7 @@
               class:none={c.day && c.share == null && c.day.screenMinutes === 0}
               class:quiet={c.day && c.share == null && c.day.screenMinutes > 0}
               class:today={c.today}
+              class:breath={c.today}
               aria-label={label(c)}
             >
               <span class="num">{c.date.getDate()}</span>

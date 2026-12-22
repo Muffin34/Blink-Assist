@@ -89,7 +89,7 @@
 
 <div class="window">
   <!-- The window breathes: a soft light behind everything, in the card's 8-second rhythm. -->
-  <div class="aura" aria-hidden="true"></div>
+  <div class="aura breath" aria-hidden="true"></div>
   <header class="titlebar" data-tauri-drag-region>
     <span class="name" data-tauri-drag-region>Blink Assist</span>
     <div class="controls">
@@ -130,7 +130,7 @@
   <div class="body">
     <nav aria-label="Sections">
       <!-- The marker under the current page, sliding from one to the next. -->
-      <span class="marker at-{pages.findIndex((x) => x.id === page)}" aria-hidden="true"></span>
+      <span class="marker breath at-{pages.findIndex((x) => x.id === page)}" aria-hidden="true"></span>
       {#each pages as p (p.id)}
         <button type="button" class="nav" aria-current={page === p.id ? 'page' : undefined} onclick={() => (page = p.id)}>
           {#if p.id === 'today'}
@@ -139,7 +139,7 @@
                 cx="8"
                 cy="8"
                 r="2"
-                class="pulse"
+                class="pulse breath"
                 fill="var(--accent)"
               /></svg
             >
@@ -213,10 +213,10 @@
     border-radius: 50%;
   }
   .aura {
-    right: -18%;
-    top: -22%;
-    width: 70vw;
-    height: 70vw;
+    right: -22%;
+    top: -30%;
+    width: 85vw;
+    height: 85vw;
     background: radial-gradient(closest-side, var(--aura-cool), transparent);
     animation:
       aura-breathe var(--breath) ease-in-out infinite,
@@ -234,17 +234,34 @@
   @keyframes aura-breathe {
     0%,
     100% {
-      opacity: 0.55;
-      scale: 0.94;
+      opacity: 0.3;
+      scale: 0.86;
     }
     50% {
       opacity: 1;
-      scale: 1.04;
+      scale: 1.08;
     }
   }
   @keyframes aura-drift {
     to {
-      translate: -6vw 5vh;
+      translate: -14vw 12vh;
+    }
+  }
+  @keyframes aura-fade {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aura {
+      animation: aura-fade var(--breath) ease-in-out infinite;
+    }
+    .aura::after {
+      animation: aura-fade var(--breath) ease-in-out infinite reverse;
     }
   }
   .titlebar {
@@ -385,6 +402,15 @@
       inset 0 0 0 1px var(--glass-line),
       0 4px 14px var(--glow);
     transition: translate 0.38s var(--ease-out);
+  }
+  /* The pane under the current page glows in and out with the breath. */
+  .marker::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent);
+    animation: breathe var(--breath) ease-in-out infinite;
   }
   .marker.at-1 {
     translate: 0 38px;

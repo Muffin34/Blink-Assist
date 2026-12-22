@@ -30,8 +30,8 @@
   --glass-line: rgba(47, 91, 120, 0.12);
   --glow: rgba(47, 91, 120, 0.16);
   /* The window's breathing light: a cool and a warm haze. */
-  --aura-cool: rgba(141, 183, 214, 0.34);
-  --aura-warm: rgba(233, 166, 90, 0.16);
+  --aura-cool: rgba(120, 170, 210, 0.62);
+  --aura-warm: rgba(240, 170, 90, 0.34);
   /* One breath: four seconds in, four out, like the breathing guide on the card. */
   --breath: 8s;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -64,7 +64,7 @@
   --glass-edge: rgba(255, 255, 255, 0.1);
   --glass-line: rgba(143, 180, 207, 0.16);
   --glow: rgba(0, 0, 0, 0.35);
-  --aura-cool: rgba(79, 124, 156, 0.3);
-  --aura-warm: rgba(233, 166, 90, 0.08);
+  --aura-cool: rgba(79, 130, 170, 0.55);
+  --aura-warm: rgba(233, 166, 90, 0.16);
   color-scheme: dark;
 }

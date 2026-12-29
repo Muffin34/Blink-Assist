@@ -86,6 +86,23 @@ test('Play test sound plays at once and says where to look if it is not heard', 
   await expect(page.getByText('Sounds are off, so reminders stay silent.')).toBeVisible();
 });
 
+test('The volume starts quiet and is kept when changed', async ({ page }) => {
+  await page.goto(`${APP}#settings`);
+  const slider = page.getByRole('slider', { name: 'Volume' });
+  await expect(slider).toHaveValue('35');
+  await expect(page.getByText('35% · this app only')).toBeVisible();
+  await slider.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(slider).toHaveValue('50');
+  await expect(page.getByText('50% · this app only')).toBeVisible();
+  // Away to Today and back: the saved volume is still there.
+  await page.getByRole('button', { name: 'Today' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('slider', { name: 'Volume' })).toHaveValue('50');
+  await page.getByRole('slider', { name: 'Volume' }).fill('0');
+  await expect(page.getByText('Silent · this app only')).toBeVisible();
+});
+
 test('Match Windows follows the system setting', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(APP);

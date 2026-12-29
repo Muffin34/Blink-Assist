@@ -130,7 +130,7 @@ export const mock = {
     apply({ ...settings, welcomed: true });
   },
   async takeBreakNow(): Promise<void> {},
-  async playTestSound(): Promise<boolean> {
+  async playTestSound(_volume: number): Promise<boolean> {
     return true;
   },
   async getProgress(): Promise<Progress> {

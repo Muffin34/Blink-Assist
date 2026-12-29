@@ -100,6 +100,9 @@ pub struct Settings {
     /// Sound cues when a card appears, when to look away and when to look back. A new
     /// key (it was an optional "chime", off): saved settings from before get the sounds.
     pub sounds: bool,
+    /// How loud the cues are, 0 to 100. A new key: everyone starts at the quiet default, so
+    /// a PC turned all the way up gets no fright.
+    pub volume: u32,
     pub retention: Retention,
     /// The first-run Welcome window has been seen.
     pub welcomed: bool,
@@ -138,6 +141,7 @@ impl Default for Settings {
             night_start: "19:00".into(),
             night_end: "07:00".into(),
             sounds: true,
+            volume: DEFAULT_VOLUME,
             retention: Retention::Year,
             welcomed: false,
             voice: Voice::Bestie,
@@ -194,6 +198,9 @@ pub const INTERVAL_MIN: (u32, u32) = (5, 120);
 pub const BREAK_SEC: (u32, u32) = (5, 120);
 pub const IDLE_RESET_MIN: (u32, u32) = (1, 60);
 pub const SNOOZE_MIN: (u32, u32) = (1, 60);
+pub const VOLUME: (u32, u32) = (0, 100);
+/// About 18 dB under the clips' full level: clear at a normal PC volume, never a jolt at full.
+pub const DEFAULT_VOLUME: u32 = 35;
 
 fn in_range(name: &str, v: u32, (lo, hi): (u32, u32)) -> Result<(), String> {
     if (lo..=hi).contains(&v) {
@@ -224,6 +231,7 @@ impl Settings {
             IDLE_RESET_MIN,
         )?;
         in_range("Snooze for", self.snooze_min, SNOOZE_MIN)?;
+        in_range("Volume", self.volume, VOLUME)?;
         if !is_hhmm(&self.night_start) || !is_hhmm(&self.night_end) {
             return Err("Night hours must be times like 19:00".into());
         }
@@ -304,6 +312,7 @@ impl Settings {
             night_start: time("nightStart", &d.night_start),
             night_end: time("nightEnd", &d.night_end),
             sounds: flag("sounds", d.sounds),
+            volume: num("volume", d.volume, VOLUME),
             retention: field("retention")
                 .and_then(|x| serde_json::from_value(x).ok())
                 .unwrap_or(d.retention),
@@ -447,6 +456,25 @@ mod tests {
         // The old optional chime's switch is not the sounds' switch.
         assert!(Settings::from_json(r#"{"chime":false}"#).sounds);
         assert_eq!(Settings::from_json("not json"), Settings::default());
+    }
+
+    #[test]
+    fn volume_starts_quiet_and_keeps_to_its_range() {
+        // Saved before there was a volume: the quiet default, not full blast.
+        assert_eq!(
+            Settings::from_json(r#"{"sounds":true}"#).volume,
+            DEFAULT_VOLUME
+        );
+        assert_eq!(Settings::from_json(r#"{"volume":80}"#).volume, 80);
+        assert_eq!(Settings::from_json(r#"{"volume":0}"#).volume, 0);
+        assert_eq!(
+            Settings::from_json(r#"{"volume":180}"#).volume,
+            DEFAULT_VOLUME
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"volume":"loud"}"#).volume,
+            DEFAULT_VOLUME
+        );
     }
 
     #[test]

@@ -60,10 +60,22 @@
 
   const s = $derived(app.settings);
 
+  // The slider's number while you drag it; saved, with a preview, when you let go.
+  let dragging = $state<number | null>(null);
+  const volume = $derived(dragging ?? s?.volume ?? 35);
+
+  async function setVolume(v: number) {
+    dragging = v;
+    if (v > 0) void playTestSound(v).catch(() => false);
+    await commit('volume', { volume: v });
+    // Hand back to the saved value only if nothing newer came in meanwhile.
+    if (dragging === v) dragging = null;
+  }
+
   async function testSound() {
     let played = false;
     try {
-      played = await playTestSound();
+      played = await playTestSound(volume);
     } catch {
       played = false;
     }
@@ -330,6 +342,38 @@
           {#if errors.nightStart}<p class="error" id="night-err">{errors.nightStart}</p>{/if}
         {/if}
         {@render toggleRow(s.sounds, 'Sounds', () => toggle('sounds'), 'A soft cue when it is time to look away, and when to look back')}
+        <div class="row volume" class:off={!s.sounds}>
+          <label for="volume">
+            Volume
+            <small id="volume-hint">{volume === 0 ? 'Silent' : `${volume}%`} · this app only</small>
+          </label>
+          <div class="slider">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"
+              ><path d="M2 5h2.5L8 2v10L4.5 9H2z" fill="currentColor" /></svg
+            >
+            <input
+              id="volume"
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={volume}
+              aria-describedby="volume-hint"
+              aria-valuetext={volume === 0 ? 'Silent' : `${volume} percent`}
+              oninput={(e) => (dragging = Number(e.currentTarget.value))}
+              onchange={(e) => setVolume(Number(e.currentTarget.value))}
+            />
+            <svg aria-hidden="true" width="16" height="14" viewBox="0 0 16 14"
+              ><path d="M2 5h2.5L8 2v10L4.5 9H2z" fill="currentColor" /><path
+                d="M10.5 4.5a3.5 3.5 0 0 1 0 5M12.5 2.5a6.4 6.4 0 0 1 0 9"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              /></svg
+            >
+          </div>
+        </div>
         <div class="sound-test">
           <div class="actions">
             <button type="button" class="btn" onclick={testSound}>Play test sound</button>
@@ -627,6 +671,30 @@
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+  .volume .slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+  .volume.off .slider {
+    opacity: 0.55;
+  }
+  input[type='range'] {
+    width: 150px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    accent-color: var(--accent-strong);
+    cursor: pointer;
+  }
+  input[type='range']:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: none;
   }
   .sound-test {
     padding: 4px 0 14px;

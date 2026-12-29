@@ -93,6 +93,8 @@ export interface Settings {
   nightStart: string;
   nightEnd: string;
   sounds: boolean;
+  /** How loud the cues are, 0 to 100. */
+  volume: number;
   retention: Retention;
   welcomed: boolean;
   voice: Voice;
@@ -143,6 +145,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nightStart: '19:00',
   nightEnd: '07:00',
   sounds: true,
+  volume: 35,
   retention: '1y',
   welcomed: false,
   voice: 'bestie',

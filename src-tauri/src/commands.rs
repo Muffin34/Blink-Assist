@@ -452,11 +452,11 @@ pub async fn finish_welcome(app: AppHandle) {
     apply_settings(&app, settings, true);
 }
 
-/// Settings' "Play test sound": the card's sound, now, even with Sounds off. False when
-/// Windows could not play it.
+/// Settings' "Play test sound" and the volume slider's preview: the card's sound, now, at
+/// `volume` (0 to 100), even with Sounds off. False when Windows could not play it.
 #[tauri::command]
-pub fn play_test_sound() -> bool {
-    crate::sounds::play(crate::sounds::Cue::Appear)
+pub fn play_test_sound(volume: u32) -> bool {
+    crate::sounds::play(crate::sounds::Cue::Appear, volume.min(100))
 }
 
 /// "Show me a reminder" on the Welcome window, and the dashboard's take-a-break button.

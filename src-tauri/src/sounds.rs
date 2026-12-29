@@ -29,17 +29,52 @@ pub fn wav(cue: Cue) -> &'static [u8] {
     }
 }
 
-/// Plays a cue without waiting for it; a newer cue cuts off an older one. False when Windows
-/// could not play it (no working output device, say).
+/// The loudness for a volume setting, 0 to 100, as a factor on the samples. Squared, so each
+/// step of the slider sounds like the same change: 50 is about 12 dB down, 35 about 18.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn gain(volume: u32) -> f32 {
+    let v = volume.min(100) as f32 / 100.0;
+    v * v
+}
+
+/// A copy of a cue's WAV with every sample scaled by `gain` (0 to 1).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn scaled(wav: &[u8], gain: f32) -> Vec<u8> {
+    let mut out = wav.to_vec();
+    let Some(data) = wav.windows(4).position(|c| c == b"data") else {
+        return out;
+    };
+    let start = data + 8;
+    let len = u32::from_le_bytes(wav[data + 4..start].try_into().unwrap_or([0; 4])) as usize;
+    let end = (start + len).min(out.len());
+    for c in out[start..end].chunks_exact_mut(2) {
+        let s = i16::from_le_bytes([c[0], c[1]]) as f32 * gain;
+        c.copy_from_slice(&(s.round() as i16).to_le_bytes());
+    }
+    out
+}
+
+/// Plays a cue at `volume` (0 to 100) without waiting for it; a newer cue cuts off an older
+/// one. Windows' PlaySound has no volume of its own, so the clip is scaled first. False when
+/// Windows could not play it (no working output device, say).
 #[cfg(windows)]
-pub fn play(cue: Cue) -> bool {
+pub fn play(cue: Cue, volume: u32) -> bool {
+    use std::sync::Mutex;
     use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
-    let bytes = wav(cue);
-    // SAFETY: with SND_MEMORY the first argument points at a whole WAV image. It is part of
-    // the program image, so it outlasts the asynchronous playback.
+    /// The clip being played: Windows reads it while it plays, so it lives here.
+    static PLAYING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+    if volume == 0 {
+        return true;
+    }
+    let mut buf = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: a null sound stops whatever is playing, so Windows is done with the old clip
+    // before it is replaced. With SND_MEMORY the first argument points at a whole WAV image,
+    // which stays in PLAYING, untouched, until the next call stops it the same way.
     unsafe {
+        PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0);
+        *buf = scaled(wav(cue), gain(volume));
         PlaySoundW(
-            bytes.as_ptr().cast(),
+            buf.as_ptr().cast(),
             std::ptr::null_mut(),
             SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
         ) != 0
@@ -47,13 +82,38 @@ pub fn play(cue: Cue) -> bool {
 }
 
 #[cfg(not(windows))]
-pub fn play(_cue: Cue) -> bool {
+pub fn play(_cue: Cue, _volume: u32) -> bool {
     true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn peak(w: &[u8]) -> u16 {
+        let data = w.windows(4).position(|c| c == b"data").unwrap();
+        w[data + 8..]
+            .chunks(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs())
+            .max()
+            .unwrap()
+    }
+
+    #[test]
+    fn volume_scales_the_clip_and_keeps_it_a_wav() {
+        let w = wav(Cue::Appear);
+        let full = peak(w);
+        let half = scaled(w, gain(50));
+        assert_eq!(half.len(), w.len());
+        assert_eq!(&half[..44], &w[..44], "the header is untouched");
+        assert!((peak(&half) as f32 - full as f32 * 0.25).abs() < 2.0);
+        assert_eq!(peak(&scaled(w, gain(100))), full);
+        assert_eq!(peak(&scaled(w, gain(0))), 0);
+        // The default is well under full: about 18 dB down.
+        let db = 20.0 * gain(crate::settings::DEFAULT_VOLUME).log10();
+        assert!((-19.0..-17.0).contains(&db), "{db}");
+        assert_eq!(gain(250), 1.0, "past 100 is 100");
+    }
 
     /// Plain PCM WAVs that Windows plays as they are: mono, 16-bit, short and quiet.
     #[test]
